@@ -11,7 +11,7 @@ Razorpay notifying Zomato when a payment succeeds → that notification is a web
 ## Tech Stack
 | Layer | Tech | Role |
 |---|---|---|
-| API & Workers | Java 17 + Spring Boot 3 | REST APIs, Kafka consumers, HTTP delivery client, retry scheduler |
+| API & Workers | Java 25 + Spring Boot 4 | REST APIs, Kafka consumers, HTTP delivery client, retry scheduler |
 | Message Queue | Apache Kafka | Durable event ingestion, async fan-out, retry/DLQ topics |
 | Database | PostgreSQL | System of record for tenants, configs, events, outbox, and logs |
 | Cache | Redis | Caching active `webhook_configs` per tenant, idempotency lookup, optional rate limiting |
@@ -23,18 +23,19 @@ Razorpay notifying Zomato when a payment succeeds → that notification is a web
 ```text
 webhook-delivery-system/
 ├── src/main/java/com/webhookdelivery/
-│   ├── tenant/        # Tenant registration, API key generation & auth filter
-│   ├── webhook/       # Webhook endpoint configuration & Redis cache invalidation
-│   ├── event/         # Event ingestion API, idempotency & outbox persistence
-│   ├── outbox/        # Transactional outbox poller → Kafka publisher
-│   ├── delivery/      # Kafka consumer, fan-out, HMAC signing & HTTP delivery
-│   ├── retry/         # Retry scheduler / backoff topics (1m → 5m → 30m)
-│   ├── dlq/           # Dead letter queue consumer + inspection/replay
-│   └── logs/          # Delivery log storage + query API
+│   ├── WebhookDeliveryApplication.java
+│   ├── config/                        # All config beans (Kafka, Redis, DataSource, HttpClient)
+│   ├── web/                           # HTTP layer only (controllers + ApiKeyAuthFilter)
+│   ├── service/                       # Business logic
+│   ├── db/                            # Entities, repositories, and request/response DTOs
+│   ├── kafka/                         # Kafka producers & consumers
+│   ├── client/                        # Outbound HTTP calls (WebhookHttpClient)
+│   └── util/                          # Pure helpers, no Spring deps (Hmac, ApiKey, Idempotency)
 ├── src/main/resources/
-│   ├── application.yml
+│   ├── application.properties
 │   └── db/migration/  # Flyway/SQL schema migrations
-├── docker-compose.yml
+├── Dockerfile
+├── docker-compose.yaml
 ├── pom.xml
 ├── PLAN.md
 └── README.md
@@ -82,9 +83,9 @@ webhook-delivery-system/
 ## Build Phases
 
 ### Phase 1 — Foundation (Day 1)
-- [ ] Spring Boot 3 project setup (Web, JPA/Flyway, PostgreSQL, Kafka, Redis dependencies)
-- [ ] `docker-compose.yml`: PostgreSQL + Kafka + Zookeeper + Redis
-- [ ] Run everything locally, verify DB, Kafka, and Redis connections
+- [ ] Spring Boot 4 / Java 25 project setup (WebMVC, JPA/Flyway, PostgreSQL, Kafka, Redis, Actuator dependencies)
+- [ ] `Dockerfile` + `docker-compose.yaml`: App container + PostgreSQL + Kafka + Zookeeper + Redis
+- [ ] Run everything via Docker Compose, verify DB, Kafka, and Redis connections
 
 ### Phase 2 — Core APIs & Outbox (Day 2–3)
 - [ ] `POST /tenants` — register tenant, generate API key
