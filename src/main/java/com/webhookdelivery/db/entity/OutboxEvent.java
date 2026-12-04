@@ -28,6 +28,9 @@ public class OutboxEvent {
     @Column(updatable = false)
     private String topic;
 
+    @Column(name = "message_key", updatable = false)
+    private String messageKey;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(updatable = false)
     private String payload;
@@ -44,12 +47,18 @@ public class OutboxEvent {
     protected OutboxEvent() {
     }
 
-    public OutboxEvent(UUID eventId, String topic, String payload) {
+    public OutboxEvent(UUID eventId, String topic, String messageKey, String payload) {
         this.eventId = eventId;
         this.topic = topic;
+        this.messageKey = messageKey;
         this.payload = payload;
         this.status = OutboxStatus.NEW;
         this.createdAt = OffsetDateTime.now();
+    }
+
+    public void markPublished() {
+        this.status = OutboxStatus.PUBLISHED;
+        this.publishedAt = OffsetDateTime.now();
     }
 
     public UUID getId() {
@@ -62,6 +71,10 @@ public class OutboxEvent {
 
     public String getTopic() {
         return topic;
+    }
+
+    public String getMessageKey() {
+        return messageKey;
     }
 
     public String getPayload() {

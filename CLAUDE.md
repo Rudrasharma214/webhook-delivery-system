@@ -31,7 +31,7 @@ src/main/java/com/webhookdelivery/
 ├── web/
 │   ├── controller/                # REST controllers (Tenant, Webhook, Event, Log)
 │   └── filter/                    # ApiKeyAuthFilter
-├── service/                       # Business logic (Tenant, WebhookConfig, Event, Delivery, Retry, Log)
+├── service/                       # Business logic (Tenant, WebhookConfig, Event, OutboxPoller, Delivery, Retry, Log)
 ├── db/
 │   ├── entity/                    # JPA entities (Tenant, WebhookConfig, Event, OutboxEvent, DeliveryLog)
 │   ├── enums/                     # Status enums (EventStatus, OutboxStatus, DeliveryStatus)
@@ -40,6 +40,7 @@ src/main/java/com/webhookdelivery/
 │       ├── request/               # Request DTOs
 │       └── response/              # Response DTOs
 ├── kafka/
+│   ├── message/                   # Kafka message records (EventMessage)
 │   ├── producer/                  # EventPublisher
 │   └── consumer/                  # EventDeliveryConsumer, RetryConsumer, DlqConsumer
 ├── client/                        # Outbound HTTP client (WebhookHttpClient)
