@@ -99,14 +99,14 @@ webhook-delivery-system/
 
 ### Phase 2 — Core APIs & Outbox (Day 2–3)
 
-- [ ] `POST /tenants` — register tenant, generate API key
-- [ ] `POST /tenants/{id}/webhooks` — register webhook URL, event types, and signing secret (invalidate Redis cache)
-- [ ] `POST /events` — authenticate tenant, save to `events` + `outbox_events` in one transaction
-- [ ] Outbox poller — publish `outbox_events` to Kafka topic `webhook.events`
+- [X] `POST /tenants` — register tenant, generate API key
+- [X] `POST /tenants/{id}/webhooks` — register webhook URL, event types, and signing secret (Redis cache invalidation moved to Phase 3)
+- [X] `POST /events` — authenticate tenant, save to `events` + `outbox_events` in one transaction
+- [X] Outbox poller — publish `outbox_events` to Kafka topic `webhook.events`
 
 ### Phase 3 — Delivery Engine (Day 4–5)
 
-- [ ] Kafka consumer — consumes from `webhook.events`, fetches active matching `webhook_configs` via Redis cache
+- [ ] Kafka consumer — consumes from `webhook.events`, fetches active matching `webhook_configs` via Redis cache (invalidated on webhook create)
 - [ ] HTTP delivery — POST payload to each matching endpoint with strict timeouts
 - [ ] Log every attempt in `delivery_logs` (`webhook_config_id`, `attempt_number`, `status`, `response_code`, `error_message`, `delivered_at`)
 
