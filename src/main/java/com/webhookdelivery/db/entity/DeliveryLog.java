@@ -1,4 +1,111 @@
 package com.webhookdelivery.db.entity;
 
+import com.webhookdelivery.db.enums.DeliveryStatus;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import org.hibernate.annotations.Immutable;
+import org.hibernate.annotations.UuidGenerator;
+
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+/**
+ * One row per delivery attempt. Rows are insert-only: {@link Immutable} makes Hibernate ignore updates.
+ */
+@Entity
+@Immutable
+@Table(name = "delivery_logs")
 public class DeliveryLog {
+
+    @Id
+    @UuidGenerator
+    private UUID id;
+
+    @Column(name = "event_id")
+    private UUID eventId;
+
+    @Column(name = "webhook_config_id")
+    private UUID webhookConfigId;
+
+    @Column(name = "attempt_number")
+    private int attemptNumber;
+
+    @Enumerated(EnumType.STRING)
+    private DeliveryStatus status;
+
+    @Column(name = "response_code")
+    private Integer responseCode;
+
+    @Column(name = "error_message")
+    private String errorMessage;
+
+    @Column(name = "next_retry_at")
+    private OffsetDateTime nextRetryAt;
+
+    @Column(name = "delivered_at")
+    private OffsetDateTime deliveredAt;
+
+    @Column(name = "created_at")
+    private OffsetDateTime createdAt;
+
+    protected DeliveryLog() {
+    }
+
+    public DeliveryLog(UUID eventId, UUID webhookConfigId, int attemptNumber, DeliveryStatus status,
+                       Integer responseCode, String errorMessage,
+                       OffsetDateTime nextRetryAt, OffsetDateTime deliveredAt) {
+        this.eventId = eventId;
+        this.webhookConfigId = webhookConfigId;
+        this.attemptNumber = attemptNumber;
+        this.status = status;
+        this.responseCode = responseCode;
+        this.errorMessage = errorMessage;
+        this.nextRetryAt = nextRetryAt;
+        this.deliveredAt = deliveredAt;
+        this.createdAt = OffsetDateTime.now();
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getEventId() {
+        return eventId;
+    }
+
+    public UUID getWebhookConfigId() {
+        return webhookConfigId;
+    }
+
+    public int getAttemptNumber() {
+        return attemptNumber;
+    }
+
+    public DeliveryStatus getStatus() {
+        return status;
+    }
+
+    public Integer getResponseCode() {
+        return responseCode;
+    }
+
+    public String getErrorMessage() {
+        return errorMessage;
+    }
+
+    public OffsetDateTime getNextRetryAt() {
+        return nextRetryAt;
+    }
+
+    public OffsetDateTime getDeliveredAt() {
+        return deliveredAt;
+    }
+
+    public OffsetDateTime getCreatedAt() {
+        return createdAt;
+    }
 }

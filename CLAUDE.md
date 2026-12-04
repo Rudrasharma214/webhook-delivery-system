@@ -34,6 +34,7 @@ src/main/java/com/webhookdelivery/
 ├── service/                       # Business logic (Tenant, WebhookConfig, Event, Delivery, Retry, Log)
 ├── db/
 │   ├── entity/                    # JPA entities (Tenant, WebhookConfig, Event, OutboxEvent, DeliveryLog)
+│   ├── enums/                     # Status enums (EventStatus, OutboxStatus, DeliveryStatus)
 │   ├── repository/                # Spring Data JPA repositories
 │   └── dto/
 │       ├── request/               # Request DTOs

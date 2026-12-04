@@ -1,4 +1,52 @@
 package com.webhookdelivery.db.entity;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import org.hibernate.annotations.UuidGenerator;
+
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+@Entity
+@Table(name = "tenants")
 public class Tenant {
+
+    @Id
+    @UuidGenerator
+    private UUID id;
+
+    private String name;
+
+    @Column(name = "api_key_hash")
+    private String apiKeyHash;
+
+    @Column(name = "created_at", updatable = false)
+    private OffsetDateTime createdAt;
+
+    protected Tenant() {
+    }
+
+    public Tenant(String name, String apiKeyHash) {
+        this.name = name;
+        this.apiKeyHash = apiKeyHash;
+        this.createdAt = OffsetDateTime.now();
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public String getApiKeyHash() {
+        return apiKeyHash;
+    }
+
+    public OffsetDateTime getCreatedAt() {
+        return createdAt;
+    }
 }
