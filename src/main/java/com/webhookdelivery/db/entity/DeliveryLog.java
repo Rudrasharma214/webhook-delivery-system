@@ -8,7 +8,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.Immutable;
-import org.hibernate.annotations.UuidGenerator;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -22,7 +21,6 @@ import java.util.UUID;
 public class DeliveryLog {
 
     @Id
-    @UuidGenerator
     private UUID id;
 
     @Column(name = "event_id")
@@ -55,9 +53,11 @@ public class DeliveryLog {
     protected DeliveryLog() {
     }
 
-    public DeliveryLog(UUID eventId, UUID webhookConfigId, int attemptNumber, DeliveryStatus status,
+    /** The id is assigned by the caller because it is sent to the receiver as X-Webhook-Delivery-Id before the attempt is logged. */
+    public DeliveryLog(UUID id, UUID eventId, UUID webhookConfigId, int attemptNumber, DeliveryStatus status,
                        Integer responseCode, String errorMessage,
                        OffsetDateTime nextRetryAt, OffsetDateTime deliveredAt) {
+        this.id = id;
         this.eventId = eventId;
         this.webhookConfigId = webhookConfigId;
         this.attemptNumber = attemptNumber;

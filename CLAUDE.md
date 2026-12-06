@@ -40,7 +40,7 @@ src/main/java/com/webhookdelivery/
 │       ├── request/               # Request DTOs
 │       └── response/              # Response DTOs
 ├── kafka/
-│   ├── message/                   # Kafka message records (EventMessage)
+│   ├── message/                   # Kafka message records (EventMessage, RetryMessage)
 │   ├── producer/                  # EventPublisher
 │   └── consumer/                  # EventDeliveryConsumer, RetryConsumer, DlqConsumer
 ├── client/                        # Outbound HTTP client (WebhookHttpClient)

@@ -106,9 +106,9 @@ webhook-delivery-system/
 
 ### Phase 3 — Delivery Engine (Day 4–5)
 
-- [ ] Kafka consumer — consumes from `webhook.events`, fetches active matching `webhook_configs` via Redis cache (invalidated on webhook create)
-- [ ] HTTP delivery — POST payload to each matching endpoint with strict timeouts
-- [ ] Log every attempt in `delivery_logs` (`webhook_config_id`, `attempt_number`, `status`, `response_code`, `error_message`, `delivered_at`)
+- [X] Kafka consumer — consumes from `webhook.events`, fetches active matching `webhook_configs` via Redis cache (invalidated on webhook create)
+- [X] HTTP delivery — POST payload to each matching endpoint with strict timeouts
+- [X] Log every attempt in `delivery_logs` (`webhook_config_id`, `attempt_number`, `status`, `response_code`, `error_message`, `delivered_at`)
 
 ### Phase 4 — Retry + DLQ (Day 6–7)
 
