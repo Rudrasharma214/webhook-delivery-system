@@ -15,6 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -57,6 +58,13 @@ public class WebhookConfigService {
                 .toList();
         redisTemplate.opsForValue().set(key, jsonMapper.writeValueAsString(webhooks), cacheTtl);
         return webhooks;
+    }
+
+    /** Uncached: retries must see the current URL, secret and active flag. */
+    public Optional<WebhookResponse> findActiveById(UUID webhookConfigId) {
+        return webhookConfigRepository.findById(webhookConfigId)
+                .filter(WebhookConfig::isActive)
+                .map(this::toResponse);
     }
 
     /** Called after the config change has committed; deletes tenant:{tenantId}:webhooks:*. */

@@ -40,11 +40,11 @@ src/main/java/com/webhookdelivery/
 │       ├── request/               # Request DTOs
 │       └── response/              # Response DTOs
 ├── kafka/
-│   ├── message/                   # Kafka message records (EventMessage, RetryMessage)
+│   ├── message/                   # Kafka message records (EventMessage, RetryMessage, DlqMessage)
 │   ├── producer/                  # EventPublisher
 │   └── consumer/                  # EventDeliveryConsumer, RetryConsumer, DlqConsumer
 ├── client/                        # Outbound HTTP client (WebhookHttpClient)
-└── util/                          # Pure stateless helpers, no Spring deps (HmacUtil, ApiKeyGenerator, IdempotencyUtil)
+└── util/                          # Pure stateless helpers, no Spring deps (HmacUtil, ApiKeyGenerator, IdempotencyUtil, RetryTiers, EventStatusRollup)
 
 src/main/resources/
 ├── application.properties         # Env-driven configuration (${ENV_VAR:default})

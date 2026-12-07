@@ -81,7 +81,7 @@ webhook-delivery-system/
 - Instead, on a non-2xx response or timeout:
   - Record the failed attempt in `delivery_logs` with `next_retry_at` using exponential backoff (**1 min → 5 min → 30 min**).
   - Route to either tiered Kafka retry topics (`webhook.retry.1m`, `webhook.retry.5m`, `webhook.retry.30m`) or a DB-backed retry poller that re-queues due deliveries for `(event_id, webhook_config_id)`.
-- After **3 failed attempts**, publish the delivery metadata to `webhook.dlq`, mark the delivery status as `DLQ`, and expose it for inspection/manual replay.
+- After **3 failed retries** (4 attempts in total: 1 initial + 3 retries), publish the delivery metadata to `webhook.dlq`, mark the delivery status as `DLQ`, and expose it for inspection/manual replay.
 
 ### 4. Tenant Isolation
 
@@ -112,8 +112,8 @@ webhook-delivery-system/
 
 ### Phase 4 — Retry + DLQ (Day 6–7)
 
-- [ ] On failure → schedule retry with exponential backoff (1min → 5min → 30min) without blocking Kafka partitions
-- [ ] After 3 failures → move to `webhook.dlq` Dead Letter Queue
+- [ ] On failure → schedule retry with exponential backoff (1min → 5min → 30min) without blocking Kafka partitions (listener container pause/resume)
+- [ ] After 3 retries → move to `webhook.dlq` Dead Letter Queue; roll the event status up to DELIVERED / PARTIAL_FAILURE / FAILED once every webhook is terminal
 - [ ] `GET /events/{id}/logs` — delivery history API per event and webhook config
 
 ### Phase 5 — Polish & Security (Day 8)
