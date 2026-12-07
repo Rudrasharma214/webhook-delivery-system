@@ -4,20 +4,30 @@
 CREATE TABLE tenants (
     id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     name         TEXT        NOT NULL,
+    -- Globally unique, uppercase; sent by clients as the X-Tenant-ID header.
+    code         TEXT        NOT NULL,
     api_key_hash TEXT        NOT NULL,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT uq_tenants_code UNIQUE (code),
     CONSTRAINT uq_tenants_api_key_hash UNIQUE (api_key_hash)
 );
 
 CREATE TABLE webhook_configs (
     id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id   UUID        NOT NULL REFERENCES tenants (id),
+    -- Caller-chosen, uppercase; identifies the webhook in API paths (/webhooks/{code}).
+    code        TEXT        NOT NULL,
     url         TEXT        NOT NULL,
     event_types TEXT[]      NOT NULL CHECK (cardinality(event_types) > 0),
     secret      TEXT        NOT NULL,
     is_active   BOOLEAN     NOT NULL DEFAULT TRUE,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- Soft delete: delivery_logs keep referencing the config.
+    deleted_at  TIMESTAMPTZ
 );
+
+-- A code is unique per tenant among non-deleted webhooks, so a deleted webhook's code can be reused.
+CREATE UNIQUE INDEX uq_webhook_configs_tenant_code ON webhook_configs (tenant_id, code) WHERE deleted_at IS NULL;
 
 -- Fan-out lookup: active configs for a tenant (event_types matched in the query / cache).
 CREATE INDEX idx_webhook_configs_tenant_active ON webhook_configs (tenant_id) WHERE is_active;
@@ -41,6 +51,8 @@ CREATE TABLE outbox_events (
     id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     event_id     UUID        NOT NULL REFERENCES events (id),
     topic        TEXT        NOT NULL,
+    -- Kafka message key (tenant id) so webhook.events is partitioned per tenant.
+    message_key  TEXT        NOT NULL,
     payload      JSONB       NOT NULL,
     status       TEXT        NOT NULL DEFAULT 'NEW'
         CHECK (status IN ('NEW', 'PUBLISHED')),

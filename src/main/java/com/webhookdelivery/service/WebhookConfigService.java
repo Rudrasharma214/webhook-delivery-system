@@ -1,11 +1,14 @@
 package com.webhookdelivery.service;
 
 import com.webhookdelivery.db.dto.request.CreateWebhookRequest;
+import com.webhookdelivery.db.dto.request.UpdateWebhookRequest;
 import com.webhookdelivery.db.dto.response.WebhookResponse;
+import com.webhookdelivery.db.dto.response.WebhookSummaryResponse;
 import com.webhookdelivery.db.entity.WebhookConfig;
 import com.webhookdelivery.db.repository.WebhookConfigRepository;
 import com.webhookdelivery.util.ApiKeyGenerator;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -36,12 +39,47 @@ public class WebhookConfigService {
         this.cacheTtl = Duration.ofMillis(cacheTtlMs);
     }
 
-    public WebhookResponse create(UUID tenantId, CreateWebhookRequest request) {
-        String[] eventTypes = request.eventTypes().stream().distinct().toArray(String[]::new);
-        WebhookConfig config = webhookConfigRepository.save(
-                new WebhookConfig(tenantId, request.url(), eventTypes, ApiKeyGenerator.newWebhookSecret()));
+    /** Empty if the tenant already has a webhook with this code (enforced by a unique index, so safe under concurrency). */
+    public Optional<WebhookResponse> create(UUID tenantId, CreateWebhookRequest request) {
+        WebhookConfig config;
+        try {
+            config = webhookConfigRepository.save(new WebhookConfig(tenantId, request.code(), request.url(),
+                    distinct(request.eventTypes()), ApiKeyGenerator.newWebhookSecret()));
+        } catch (DataIntegrityViolationException e) {
+            return Optional.empty();
+        }
         evictCache(tenantId);
-        return toResponse(config);
+        return Optional.of(toResponse(config));
+    }
+
+    public List<WebhookSummaryResponse> list(UUID tenantId) {
+        return webhookConfigRepository.findByTenantIdAndDeletedAtIsNullOrderByCreatedAtAsc(tenantId).stream()
+                .map(this::toSummary)
+                .toList();
+    }
+
+    /** Empty if the webhook does not exist, is deleted, or belongs to another tenant. */
+    public Optional<WebhookSummaryResponse> get(UUID tenantId, String code) {
+        return webhookConfigRepository.findByTenantIdAndCodeAndDeletedAtIsNull(tenantId, code).map(this::toSummary);
+    }
+
+    public Optional<WebhookSummaryResponse> update(UUID tenantId, String code, UpdateWebhookRequest request) {
+        return webhookConfigRepository.findByTenantIdAndCodeAndDeletedAtIsNull(tenantId, code).map(config -> {
+            config.update(request.url(), distinct(request.eventTypes()), request.active());
+            WebhookConfig saved = webhookConfigRepository.save(config);
+            evictCache(tenantId);
+            return toSummary(saved);
+        });
+    }
+
+    /** Soft delete (delivery logs keep referencing the config). False if there was nothing to delete. */
+    public boolean delete(UUID tenantId, String code) {
+        return webhookConfigRepository.findByTenantIdAndCodeAndDeletedAtIsNull(tenantId, code).map(config -> {
+            config.markDeleted();
+            webhookConfigRepository.save(config);
+            evictCache(tenantId);
+            return true;
+        }).orElse(false);
     }
 
     /** Active webhooks of the tenant subscribed to eventType. Read-through Redis cache; empty results are cached too. */
@@ -52,7 +90,7 @@ public class WebhookConfigService {
             return List.of(jsonMapper.readValue(cached, WebhookResponse[].class));
         }
 
-        List<WebhookResponse> webhooks = webhookConfigRepository.findByTenantIdAndActiveTrue(tenantId).stream()
+        List<WebhookResponse> webhooks = webhookConfigRepository.findByTenantIdAndActiveTrueAndDeletedAtIsNull(tenantId).stream()
                 .filter(config -> Arrays.asList(config.getEventTypes()).contains(eventType))
                 .map(this::toResponse)
                 .toList();
@@ -63,7 +101,7 @@ public class WebhookConfigService {
     /** Uncached: retries must see the current URL, secret and active flag. */
     public Optional<WebhookResponse> findActiveById(UUID webhookConfigId) {
         return webhookConfigRepository.findById(webhookConfigId)
-                .filter(WebhookConfig::isActive)
+                .filter(config -> config.isActive() && !config.isDeleted())
                 .map(this::toResponse);
     }
 
@@ -79,8 +117,17 @@ public class WebhookConfigService {
         return "tenant:" + tenantId + ":webhooks:";
     }
 
+    private static String[] distinct(List<String> eventTypes) {
+        return eventTypes.stream().distinct().toArray(String[]::new);
+    }
+
+    private WebhookSummaryResponse toSummary(WebhookConfig config) {
+        return new WebhookSummaryResponse(config.getId(), config.getCode(), config.getUrl(), List.of(config.getEventTypes()),
+                config.isActive(), config.getCreatedAt());
+    }
+
     private WebhookResponse toResponse(WebhookConfig config) {
-        return new WebhookResponse(config.getId(), config.getUrl(), List.of(config.getEventTypes()),
+        return new WebhookResponse(config.getId(), config.getCode(), config.getUrl(), List.of(config.getEventTypes()),
                 config.getSecret(), config.isActive(), config.getCreatedAt());
     }
 }

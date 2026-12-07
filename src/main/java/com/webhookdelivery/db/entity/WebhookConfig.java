@@ -22,6 +22,8 @@ public class WebhookConfig {
     @Column(name = "tenant_id", updatable = false)
     private UUID tenantId;
 
+    private String code;
+
     private String url;
 
     @JdbcTypeCode(SqlTypes.ARRAY)
@@ -36,16 +38,34 @@ public class WebhookConfig {
     @Column(name = "created_at", updatable = false)
     private OffsetDateTime createdAt;
 
+    @Column(name = "deleted_at")
+    private OffsetDateTime deletedAt;
+
     protected WebhookConfig() {
     }
 
-    public WebhookConfig(UUID tenantId, String url, String[] eventTypes, String secret) {
+    public WebhookConfig(UUID tenantId, String code, String url, String[] eventTypes, String secret) {
         this.tenantId = tenantId;
+        this.code = code;
         this.url = url;
         this.eventTypes = eventTypes;
         this.secret = secret;
         this.active = true;
         this.createdAt = OffsetDateTime.now();
+    }
+
+    public void update(String url, String[] eventTypes, boolean active) {
+        this.url = url;
+        this.eventTypes = eventTypes;
+        this.active = active;
+    }
+
+    public void markDeleted() {
+        this.deletedAt = OffsetDateTime.now();
+    }
+
+    public boolean isDeleted() {
+        return deletedAt != null;
     }
 
     public UUID getId() {
@@ -54,6 +74,10 @@ public class WebhookConfig {
 
     public UUID getTenantId() {
         return tenantId;
+    }
+
+    public String getCode() {
+        return code;
     }
 
     public String getUrl() {

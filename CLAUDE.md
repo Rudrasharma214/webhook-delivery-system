@@ -27,7 +27,7 @@ A multi-tenant webhook delivery system built with **Java 25** and **Spring Boot 
 ```text
 src/main/java/com/webhookdelivery/
 ├── WebhookDeliveryApplication.java
-├── config/                        # KafkaConfig, RedisConfig, DataSourceConfig, HttpClientConfig
+├── config/                        # KafkaConfig, RedisConfig, DataSourceConfig, HttpClientConfig, CorsConfig
 ├── web/
 │   ├── controller/                # REST controllers (Tenant, Webhook, Event, Log)
 │   └── filter/                    # ApiKeyAuthFilter

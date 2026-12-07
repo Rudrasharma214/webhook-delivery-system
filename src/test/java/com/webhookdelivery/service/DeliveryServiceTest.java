@@ -48,7 +48,7 @@ class DeliveryServiceTest {
     private final UUID tenantId = UUID.randomUUID();
     private final UUID eventId = UUID.randomUUID();
     private final WebhookResponse webhook = new WebhookResponse(
-            UUID.randomUUID(), "https://example.test/hook", List.of("a.b"), "secret", true, OffsetDateTime.now());
+            UUID.randomUUID(), "PAYMENTS", "https://example.test/hook", List.of("a.b"), "secret", true, OffsetDateTime.now());
     private EventMessage event;
     private DeliveryService service;
 

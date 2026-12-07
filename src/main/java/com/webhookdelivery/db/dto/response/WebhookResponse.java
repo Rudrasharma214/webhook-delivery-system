@@ -7,6 +7,7 @@ import java.util.UUID;
 /** secret is the HMAC signing key the receiver uses to verify X-Webhook-Signature. */
 public record WebhookResponse(
         UUID id,
+        String code,
         String url,
         List<String> eventTypes,
         String secret,
