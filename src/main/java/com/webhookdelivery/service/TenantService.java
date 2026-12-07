@@ -1,6 +1,7 @@
 package com.webhookdelivery.service;
 
 import com.webhookdelivery.db.dto.request.CreateTenantRequest;
+import com.webhookdelivery.db.dto.response.TenantInfoResponse;
 import com.webhookdelivery.db.dto.response.TenantResponse;
 import com.webhookdelivery.db.entity.Tenant;
 import com.webhookdelivery.db.repository.TenantRepository;
@@ -31,6 +32,11 @@ public class TenantService {
         } catch (DataIntegrityViolationException e) {
             return Optional.empty();
         }
+    }
+
+    public Optional<TenantInfoResponse> get(UUID tenantId) {
+        return tenantRepository.findById(tenantId)
+                .map(tenant -> new TenantInfoResponse(tenant.getId(), tenant.getName(), tenant.getCode(), tenant.getCreatedAt()));
     }
 
     /** The tenant id if the API key belongs to the tenant with this code; unknown code and wrong key look the same. */
