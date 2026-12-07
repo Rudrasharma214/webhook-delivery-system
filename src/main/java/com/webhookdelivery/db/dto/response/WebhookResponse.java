@@ -12,6 +12,7 @@ public record WebhookResponse(
         List<String> eventTypes,
         String secret,
         boolean active,
-        OffsetDateTime createdAt
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt
 ) {
 }

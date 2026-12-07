@@ -123,11 +123,11 @@ public class WebhookConfigService {
 
     private WebhookSummaryResponse toSummary(WebhookConfig config) {
         return new WebhookSummaryResponse(config.getId(), config.getCode(), config.getUrl(), List.of(config.getEventTypes()),
-                config.isActive(), config.getCreatedAt());
+                config.isActive(), config.getCreatedAt(), config.getUpdatedAt());
     }
 
     private WebhookResponse toResponse(WebhookConfig config) {
         return new WebhookResponse(config.getId(), config.getCode(), config.getUrl(), List.of(config.getEventTypes()),
-                config.getSecret(), config.isActive(), config.getCreatedAt());
+                config.getSecret(), config.isActive(), config.getCreatedAt(), config.getUpdatedAt());
     }
 }

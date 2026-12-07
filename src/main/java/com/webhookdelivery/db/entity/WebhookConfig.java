@@ -38,6 +38,9 @@ public class WebhookConfig {
     @Column(name = "created_at", updatable = false)
     private OffsetDateTime createdAt;
 
+    @Column(name = "updated_at")
+    private OffsetDateTime updatedAt;
+
     @Column(name = "deleted_at")
     private OffsetDateTime deletedAt;
 
@@ -52,16 +55,19 @@ public class WebhookConfig {
         this.secret = secret;
         this.active = true;
         this.createdAt = OffsetDateTime.now();
+        this.updatedAt = createdAt;
     }
 
     public void update(String url, String[] eventTypes, boolean active) {
         this.url = url;
         this.eventTypes = eventTypes;
         this.active = active;
+        this.updatedAt = OffsetDateTime.now();
     }
 
     public void markDeleted() {
         this.deletedAt = OffsetDateTime.now();
+        this.updatedAt = deletedAt;
     }
 
     public boolean isDeleted() {
@@ -98,5 +104,9 @@ public class WebhookConfig {
 
     public OffsetDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public OffsetDateTime getUpdatedAt() {
+        return updatedAt;
     }
 }
