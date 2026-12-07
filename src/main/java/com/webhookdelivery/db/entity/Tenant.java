@@ -19,6 +19,8 @@ public class Tenant {
 
     private String name;
 
+    private String code;
+
     @Column(name = "api_key_hash")
     private String apiKeyHash;
 
@@ -28,8 +30,9 @@ public class Tenant {
     protected Tenant() {
     }
 
-    public Tenant(String name, String apiKeyHash) {
+    public Tenant(String name, String code, String apiKeyHash) {
         this.name = name;
+        this.code = code;
         this.apiKeyHash = apiKeyHash;
         this.createdAt = OffsetDateTime.now();
     }
@@ -40,6 +43,10 @@ public class Tenant {
 
     public String getName() {
         return name;
+    }
+
+    public String getCode() {
+        return code;
     }
 
     public String getApiKeyHash() {

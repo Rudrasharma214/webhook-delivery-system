@@ -34,6 +34,12 @@ public final class ApiKeyGenerator {
         }
     }
 
+    /** Constant-time comparison of a presented key against the stored hash. */
+    public static boolean matches(String apiKey, String apiKeyHash) {
+        return MessageDigest.isEqual(hash(apiKey).getBytes(StandardCharsets.UTF_8),
+                apiKeyHash.getBytes(StandardCharsets.UTF_8));
+    }
+
     private static String randomToken() {
         byte[] bytes = new byte[TOKEN_BYTES];
         RANDOM.nextBytes(bytes);

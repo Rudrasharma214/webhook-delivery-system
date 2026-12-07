@@ -5,6 +5,7 @@ import com.webhookdelivery.db.dto.response.TenantResponse;
 import com.webhookdelivery.db.entity.Tenant;
 import com.webhookdelivery.db.repository.TenantRepository;
 import com.webhookdelivery.util.ApiKeyGenerator;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
@@ -19,13 +20,23 @@ public class TenantService {
         this.tenantRepository = tenantRepository;
     }
 
-    public TenantResponse create(CreateTenantRequest request) {
+    /** Empty if the code is already taken (enforced by the unique constraint, so it is safe under concurrency). */
+    public Optional<TenantResponse> create(CreateTenantRequest request) {
         String apiKey = ApiKeyGenerator.newApiKey();
-        Tenant tenant = tenantRepository.save(new Tenant(request.name(), ApiKeyGenerator.hash(apiKey)));
-        return new TenantResponse(tenant.getId(), tenant.getName(), apiKey, tenant.getCreatedAt());
+        try {
+            Tenant tenant = tenantRepository.save(
+                    new Tenant(request.name(), request.code(), ApiKeyGenerator.hash(apiKey)));
+            return Optional.of(new TenantResponse(
+                    tenant.getId(), tenant.getName(), tenant.getCode(), apiKey, tenant.getCreatedAt()));
+        } catch (DataIntegrityViolationException e) {
+            return Optional.empty();
+        }
     }
 
-    public Optional<UUID> authenticate(String apiKey) {
-        return tenantRepository.findByApiKeyHash(ApiKeyGenerator.hash(apiKey)).map(Tenant::getId);
+    /** The tenant id if the API key belongs to the tenant with this code; unknown code and wrong key look the same. */
+    public Optional<UUID> authenticate(String tenantCode, String apiKey) {
+        return tenantRepository.findByCode(tenantCode)
+                .filter(tenant -> ApiKeyGenerator.matches(apiKey, tenant.getApiKeyHash()))
+                .map(Tenant::getId);
     }
 }

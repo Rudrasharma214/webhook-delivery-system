@@ -51,13 +51,13 @@ class LogControllerTest {
     @Test
     void ownerGetsTheDeliveryLogsOfTheirEvent() throws Exception {
         UUID webhookId = UUID.randomUUID();
-        when(tenantService.authenticate("key-a")).thenReturn(Optional.of(tenantA));
+        when(tenantService.authenticate("acme", "key-a")).thenReturn(Optional.of(tenantA));
         when(eventRepository.findById(eventId)).thenReturn(Optional.of(new Event(tenantA, "a.b", "{}", null)));
         when(deliveryLogRepository.findByEventIdOrderByWebhookConfigIdAscAttemptNumberAsc(eventId)).thenReturn(List.of(
                 new DeliveryLog(UUID.randomUUID(), eventId, webhookId, 1, DeliveryStatus.RETRY_SCHEDULED, 500, "HTTP 500", null, null),
                 new DeliveryLog(UUID.randomUUID(), eventId, webhookId, 2, DeliveryStatus.SUCCESS, 200, null, null, null)));
 
-        mockMvc.perform(get("/events/{id}/logs", eventId).header("X-API-Key", "key-a"))
+        mockMvc.perform(get("/events/{id}/logs", eventId).header("X-Tenant-ID", "acme").header("X-API-Key", "key-a"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].webhookConfigId").value(webhookId.toString()))
@@ -68,10 +68,10 @@ class LogControllerTest {
 
     @Test
     void anotherTenantsEventIsNotFoundAndItsLogsAreNeverRead() throws Exception {
-        when(tenantService.authenticate("key-a")).thenReturn(Optional.of(tenantA));
+        when(tenantService.authenticate("acme", "key-a")).thenReturn(Optional.of(tenantA));
         when(eventRepository.findById(eventId)).thenReturn(Optional.of(new Event(tenantB, "a.b", "{}", null)));
 
-        mockMvc.perform(get("/events/{id}/logs", eventId).header("X-API-Key", "key-a"))
+        mockMvc.perform(get("/events/{id}/logs", eventId).header("X-Tenant-ID", "acme").header("X-API-Key", "key-a"))
                 .andExpect(status().isNotFound());
 
         verifyNoInteractions(deliveryLogRepository);
@@ -79,16 +79,20 @@ class LogControllerTest {
 
     @Test
     void unknownEventIsNotFound() throws Exception {
-        when(tenantService.authenticate("key-a")).thenReturn(Optional.of(tenantA));
+        when(tenantService.authenticate("acme", "key-a")).thenReturn(Optional.of(tenantA));
         when(eventRepository.findById(eventId)).thenReturn(Optional.empty());
 
-        mockMvc.perform(get("/events/{id}/logs", eventId).header("X-API-Key", "key-a"))
+        mockMvc.perform(get("/events/{id}/logs", eventId).header("X-Tenant-ID", "acme").header("X-API-Key", "key-a"))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void missingApiKeyIsUnauthorized() throws Exception {
+    void missingApiKeyOrTenantCodeIsUnauthorized() throws Exception {
         mockMvc.perform(get("/events/{id}/logs", eventId))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/events/{id}/logs", eventId).header("X-API-Key", "key-a"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/events/{id}/logs", eventId).header("X-Tenant-ID", "acme"))
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(eventRepository, deliveryLogRepository);

@@ -49,7 +49,7 @@ webhook-delivery-system/
 
 ## Database Schema
 
-- `tenants` — `id` (UUID PK), `name`, `api_key_hash` (or `api_key` with unique index), `created_at`
+- `tenants` — `id` (UUID PK), `name`, `code` (globally unique, uppercase, sent as the `X-Tenant-ID` header), `api_key_hash` (or `api_key` with unique index), `created_at`
 - `webhook_configs` — `id` (UUID PK), `tenant_id` (FK → `tenants`), `url`, `event_types` (`TEXT[]` or join table), `secret` (used for HMAC-SHA256 signing), `is_active`, `created_at`
 - `events` — `id` (UUID PK), `tenant_id` (FK → `tenants`), `event_type`, `payload` (`JSONB`), `idempotency_key` (unique with `tenant_id`), `status` (`PENDING`, `DELIVERED`, `PARTIAL_FAILURE`, `FAILED`), `created_at`
 - `outbox_events` — `id` (UUID PK), `event_id` (FK → `events`), `topic`, `payload` (`JSONB`), `status` (`NEW`, `PUBLISHED`), `created_at`, `published_at`
@@ -61,7 +61,7 @@ webhook-delivery-system/
 
 ### 1. Event Ingestion & Outbox Pattern
 
-1. Client calls `POST /events` with an API key (`X-API-Key`) and optional `Idempotency-Key` header.
+1. Client calls `POST /events` with `X-Tenant-ID` and an API key (`X-API-Key`) and optional `Idempotency-Key` header.
 2. Check Redis (and fall back to DB unique constraint on `(tenant_id, idempotency_key)`) to reject/return existing result for duplicate requests.
 3. In a single PostgreSQL transaction, insert into `events` and `outbox_events`.
 4. An outbox publisher polls unpublished `outbox_events` (using `FOR UPDATE SKIP LOCKED`) and publishes to Kafka topic `webhook.events` (partitioned by `tenant_id`), then marks the outbox row `PUBLISHED`.
@@ -99,8 +99,8 @@ webhook-delivery-system/
 
 ### Phase 2 — Core APIs & Outbox (Day 2–3)
 
-- [X] `POST /tenants` — register tenant, generate API key
-- [X] `POST /tenants/{id}/webhooks` — register webhook URL, event types, and signing secret (Redis cache invalidation moved to Phase 3)
+- [X] `POST /tenants` — register tenant (name + unique code), generate API key
+- [X] `POST /webhooks` (tenant via `X-Tenant-ID` header) — register webhook URL, event types, and signing secret (Redis cache invalidation moved to Phase 3)
 - [X] `POST /events` — authenticate tenant, save to `events` + `outbox_events` in one transaction
 - [X] Outbox poller — publish `outbox_events` to Kafka topic `webhook.events`
 
