@@ -45,18 +45,18 @@ jobs:
           # This will handover control about PR rejection to the GitHub side
           max-allowed-issues: 2147483647
 
-      # Show the findings on the run page (job summary)
-      - name: Summarize results
+      # Show the findings on the run page (job summary) and build an HTML report
+      - name: Build report
         if: always()
-        run: python3 .github/scripts/sarif-summary.py "Codacy Security Scan" results.sarif >> "$GITHUB_STEP_SUMMARY"
+        run: python3 .github/scripts/sarif-summary.py --html report/codacy-report.html "Codacy Security Scan" results.sarif >> "$GITHUB_STEP_SUMMARY"
 
-      # Keep the raw SARIF report as a downloadable artifact
-      - name: Upload SARIF as artifact
+      # Attach the HTML report to the run (GitHub delivers artifacts as a zip file)
+      - name: Upload HTML report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: codacy-sarif
-          path: results.sarif
+          name: codacy-report
+          path: report/codacy-report.html
           if-no-files-found: warn
 
       # Send the SARIF file to GitHub code scanning (repo > Security and quality > Code scanning)

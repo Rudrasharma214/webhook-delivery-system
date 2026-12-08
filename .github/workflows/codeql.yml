@@ -95,16 +95,16 @@ jobs:
         # Also keep the SARIF files locally so they can be summarized and attached to this run
         output: ${{ runner.temp }}/codeql-sarif
 
-    # Show the findings on the run page (job summary)
-    - name: Summarize results
+    # Show the findings on the run page (job summary) and build an HTML report
+    - name: Build report
       if: always()
-      run: python3 .github/scripts/sarif-summary.py "CodeQL (${{ matrix.language }})" "${{ runner.temp }}/codeql-sarif/*.sarif" >> "$GITHUB_STEP_SUMMARY"
+      run: python3 .github/scripts/sarif-summary.py --html report/codeql-report-${{ matrix.language }}.html "CodeQL (${{ matrix.language }})" "${{ runner.temp }}/codeql-sarif/*.sarif" >> "$GITHUB_STEP_SUMMARY"
 
-    # Keep the raw SARIF report as a downloadable artifact
-    - name: Upload SARIF as artifact
+    # Attach the HTML report to the run (GitHub delivers artifacts as a zip file)
+    - name: Upload HTML report
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: codeql-sarif-${{ matrix.language }}
-        path: ${{ runner.temp }}/codeql-sarif
+        name: codeql-report-${{ matrix.language }}
+        path: report/codeql-report-${{ matrix.language }}.html
         if-no-files-found: warn
