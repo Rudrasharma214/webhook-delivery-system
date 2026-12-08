@@ -91,6 +91,9 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      WEBHOOK_RETRY_1M_DELAY_MS: ${WEBHOOK_RETRY_1M_DELAY_MS:-60000}
+      WEBHOOK_RETRY_5M_DELAY_MS: ${WEBHOOK_RETRY_5M_DELAY_MS:-300000}
+      WEBHOOK_RETRY_30M_DELAY_MS: ${WEBHOOK_RETRY_30M_DELAY_MS:-1800000}
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/actuator/health || exit 1"]
       interval: 10s

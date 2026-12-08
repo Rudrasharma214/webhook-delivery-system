@@ -112,9 +112,9 @@ webhook-delivery-system/
 
 ### Phase 4 — Retry + DLQ (Day 6–7)
 
-- [ ] On failure → schedule retry with exponential backoff (1min → 5min → 30min) without blocking Kafka partitions (listener container pause/resume)
-- [ ] After 3 retries → move to `webhook.dlq` Dead Letter Queue; roll the event status up to DELIVERED / PARTIAL_FAILURE / FAILED once every webhook is terminal
-- [ ] `GET /events/{id}/logs` — delivery history API per event and webhook config
+- [X] On failure → schedule retry with exponential backoff (1min → 5min → 30min) without blocking Kafka partitions (listener container pause/resume)
+- [X] After 3 retries → move to `webhook.dlq` Dead Letter Queue; roll the event status up to DELIVERED / PARTIAL_FAILURE / FAILED once every webhook is terminal
+- [X] `GET /events/{id}/logs` — delivery history API per event and webhook config
 
 ### Phase 5 — Polish & Security (Day 8)
 
