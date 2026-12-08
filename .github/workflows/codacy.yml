@@ -27,7 +27,7 @@ jobs:
     steps:
       # Checkout the repository to the GitHub Actions runner
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Execute Codacy Analysis CLI and generate a SARIF output with the security issues identified during the analysis
       - name: Run Codacy Analysis CLI
@@ -45,8 +45,22 @@ jobs:
           # This will handover control about PR rejection to the GitHub side
           max-allowed-issues: 2147483647
 
-      # Upload the SARIF file generated in the previous step
+      # Show the findings on the run page (job summary)
+      - name: Summarize results
+        if: always()
+        run: python3 .github/scripts/sarif-summary.py "Codacy Security Scan" results.sarif >> "$GITHUB_STEP_SUMMARY"
+
+      # Keep the raw SARIF report as a downloadable artifact
+      - name: Upload SARIF as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codacy-sarif
+          path: results.sarif
+          if-no-files-found: warn
+
+      # Send the SARIF file to GitHub code scanning (repo > Security and quality > Code scanning)
       - name: Upload SARIF results file
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: results.sarif
