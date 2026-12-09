@@ -30,8 +30,8 @@ src/main/java/com/webhookdelivery/
 ├── config/                        # KafkaConfig, RedisConfig, DataSourceConfig, HttpClientConfig, CorsConfig
 ├── web/
 │   ├── controller/                # REST controllers (Tenant, Webhook, Event, Log, Admin)
-│   └── filter/                    # ApiKeyAuthFilter, AdminKeyAuthFilter
-├── service/                       # Business logic (Tenant, WebhookConfig, Event, OutboxPoller, Delivery, Retry, Log)
+│   └── filter/                    # RateLimitFilter, ApiKeyAuthFilter, AdminKeyAuthFilter
+├── service/                       # Business logic (Tenant, WebhookConfig, Event, OutboxPoller, Delivery, Retry, Log, RateLimit)
 ├── db/
 │   ├── entity/                    # JPA entities (Tenant, WebhookConfig, Event, OutboxEvent, DeliveryLog)
 │   ├── enums/                     # Status enums (EventStatus, OutboxStatus, DeliveryStatus)

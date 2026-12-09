@@ -14,6 +14,11 @@
 # 10 tenants are created per run (codes are suffixed with a run id, so the script can be re-run
 # without a database reset). Needs: bash, curl, python3. Optional: docker (soft-delete DB check).
 #
+# The script sends many wrong keys and registers many tenants from one IP, so start the stack with
+# the per-IP rate limits raised:
+#   RATE_LIMIT_IP_PER_SECOND=100000 RATE_LIMIT_LOGIN_FAILURES=100000 RATE_LIMIT_ADMIN_FAILURES=100000 RATE_LIMIT_REGISTER_LIMIT=100000 docker-compose up -d
+# (if the IP is already blocked: docker-compose exec redis redis-cli FLUSHALL)
+#
 # Usage:   test-scripts/api-tests.sh
 # Env:     BASE_URL (default http://localhost:8080), QUIET=1 (print failures only),
 #          ADMIN_KEY (default local-admin-key, must match the stack's ADMIN_API_KEY)
