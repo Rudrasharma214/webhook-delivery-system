@@ -45,6 +45,10 @@ public class Tenant {
         return name;
     }
 
+    public void rotateApiKey(String apiKeyHash) {
+        this.apiKeyHash = apiKeyHash;
+    }
+
     public String getCode() {
         return code;
     }

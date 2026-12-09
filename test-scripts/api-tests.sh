@@ -9,12 +9,14 @@
 #   GET    /webhooks/{code}         get webhook
 #   PUT    /webhooks/{code}         update webhook
 #   DELETE /webhooks/{code}         delete webhook (soft)
+#   POST   /admin/tenants/{code}/rotate-key   admin: new API key for a tenant
 #
 # 10 tenants are created per run (codes are suffixed with a run id, so the script can be re-run
 # without a database reset). Needs: bash, curl, python3. Optional: docker (soft-delete DB check).
 #
 # Usage:   test-scripts/api-tests.sh
-# Env:     BASE_URL (default http://localhost:8080), QUIET=1 (print failures only)
+# Env:     BASE_URL (default http://localhost:8080), QUIET=1 (print failures only),
+#          ADMIN_KEY (default local-admin-key, must match the stack's ADMIN_API_KEY)
 # Exit:    0 if every check passed, 1 otherwise.
 
 set -u
@@ -477,6 +479,58 @@ echo "$evil" | head -1 | grep -q ' 403' && ok "preflight from a non-allowed orig
 unauth=$(curl -s -i "$BASE_URL/tenants" -H 'Origin: https://editor.swagger.io')
 echo "$unauth" | head -1 | grep -q ' 401' && ok "request without credentials still answers 401" || bad "401 with Origin" "$(echo "$unauth" | head -1)"
 echo "$unauth" | grep -qi '^access-control-allow-origin: https://editor.swagger.io' && ok "the 401 carries CORS headers (browser can read it)" || bad "401 carries CORS headers" "$unauth"
+
+# ---------------------------------------------------------------------------------- 10. admin: rotate key
+
+section "10. Admin - rotate a tenant's API key (ADMIN_KEY, default local-admin-key)"
+ADMIN_KEY=${ADMIN_KEY:-local-admin-key}
+acall() { # METHOD PATH [curl args]  (admin key)
+  local m=$1 p=$2
+  shift 2
+  req "$m" "$p" -H "X-Admin-Key: $ADMIN_KEY" "$@"
+}
+OLD_KEY=${KEY[7]}
+tcall 7 GET /tenants
+status_is "tenant 7 works with its current key" 200
+tcall 7 GET /webhooks
+HOOKS_BEFORE=$(jx "len(d)")
+acall POST "/admin/tenants/${CODE[7]}/rotate-key"
+status_is "admin rotates tenant 7's key" 200
+json_is "response: same tenant, a NEW whk_ key" "d['code']=='${CODE[7]}' and d['id']=='${TID[7]}' and d['apiKey'].startswith('whk_') and d['apiKey']!='$OLD_KEY'"
+KEY[7]=$(jx "d['apiKey']")
+req GET /tenants -H "X-Tenant-ID: ${CODE[7]}" -H "X-API-Key: $OLD_KEY"
+unauthorized "the OLD key stops working immediately"
+tcall 7 GET /tenants
+status_is "the new key works" 200
+tcall 7 GET /webhooks
+equals "tenant 7 still owns the same $HOOKS_BEFORE webhooks after rotation" "$HOOKS_BEFORE" "$(jx "len(d)")"
+tcall 8 GET /tenants
+status_is "ISOLATION: tenant 8 and its key are unaffected" 200
+second_key=${KEY[7]}
+acall POST "/admin/tenants/${CODE[7]}/rotate-key"
+status_is "rotating again" 200
+KEY[7]=$(jx "d['apiKey']")
+req GET /tenants -H "X-Tenant-ID: ${CODE[7]}" -H "X-API-Key: $second_key"
+unauthorized "the previous new key is invalid after the second rotation"
+tcall 7 GET /tenants
+status_is "only the latest key works" 200
+
+acall POST "/admin/tenants/NOSUCH$RUN/rotate-key"
+status_is "unknown tenant code" 404
+json_is "404 names the code" "'NOSUCH$RUN' in d['detail']"
+req POST "/admin/tenants/${CODE[7]}/rotate-key"
+status_is "no admin key" 401
+json_is "401 names X-Admin-Key" "'X-Admin-Key' in d['detail']"
+req POST "/admin/tenants/${CODE[7]}/rotate-key" -H "X-Admin-Key: wrong-key"
+status_is "wrong admin key" 401
+req POST "/admin/tenants/${CODE[7]}/rotate-key" -H "X-Admin-Key: ${KEY[7]}"
+status_is "a tenant API key is not an admin key" 401
+req POST "/admin/tenants/${CODE[7]}/rotate-key" -H "X-Tenant-ID: ${CODE[7]}" -H "X-API-Key: ${KEY[7]}"
+status_is "tenant headers do not grant admin access" 401
+tcall 7 GET /tenants
+status_is "failed admin attempts did not rotate the key" 200
+acall GET "/admin/tenants/${CODE[7]}/rotate-key"
+status_is "GET on the rotate endpoint is not allowed" 405
 
 # ---------------------------------------------------------------------------------- summary
 

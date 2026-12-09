@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Authenticates every request by X-Tenant-ID (the tenant code) and X-API-Key, except tenant registration and actuator.
+ * Authenticates every request by X-Tenant-ID (the tenant code) and X-API-Key, except tenant registration, actuator and /admin (which uses AdminKeyAuthFilter).
  * The authenticated tenant id is exposed to controllers as a request attribute.
  */
 @Component
@@ -37,7 +37,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
         boolean isTenantRegistration = "POST".equals(request.getMethod()) && "/tenants".equals(path);
-        return isTenantRegistration || path.startsWith("/actuator");
+        return isTenantRegistration || path.startsWith("/actuator") || path.startsWith("/admin");
     }
 
     @Override

@@ -29,8 +29,8 @@ src/main/java/com/webhookdelivery/
 ├── WebhookDeliveryApplication.java
 ├── config/                        # KafkaConfig, RedisConfig, DataSourceConfig, HttpClientConfig, CorsConfig
 ├── web/
-│   ├── controller/                # REST controllers (Tenant, Webhook, Event, Log)
-│   └── filter/                    # ApiKeyAuthFilter
+│   ├── controller/                # REST controllers (Tenant, Webhook, Event, Log, Admin)
+│   └── filter/                    # ApiKeyAuthFilter, AdminKeyAuthFilter
 ├── service/                       # Business logic (Tenant, WebhookConfig, Event, OutboxPoller, Delivery, Retry, Log)
 ├── db/
 │   ├── entity/                    # JPA entities (Tenant, WebhookConfig, Event, OutboxEvent, DeliveryLog)

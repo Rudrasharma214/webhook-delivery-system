@@ -39,6 +39,16 @@ public class TenantService {
                 .map(tenant -> new TenantInfoResponse(tenant.getId(), tenant.getName(), tenant.getCode(), tenant.getCreatedAt()));
     }
 
+    /** Replaces the tenant's API key; the old key stops working immediately. Empty if no tenant has this code. */
+    public Optional<TenantResponse> rotateKey(String tenantCode) {
+        return tenantRepository.findByCode(tenantCode).map(tenant -> {
+            String apiKey = ApiKeyGenerator.newApiKey();
+            tenant.rotateApiKey(ApiKeyGenerator.hash(apiKey));
+            Tenant saved = tenantRepository.save(tenant);
+            return new TenantResponse(saved.getId(), saved.getName(), saved.getCode(), apiKey, saved.getCreatedAt());
+        });
+    }
+
     /** The tenant id if the API key belongs to the tenant with this code; unknown code and wrong key look the same. */
     public Optional<UUID> authenticate(String tenantCode, String apiKey) {
         return tenantRepository.findByCode(tenantCode)
