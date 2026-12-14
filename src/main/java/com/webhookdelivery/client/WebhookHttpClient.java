@@ -1,5 +1,6 @@
 package com.webhookdelivery.client;
 
+import com.webhookdelivery.util.HmacUtil;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -9,6 +10,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 
 @Component
@@ -24,12 +26,15 @@ public class WebhookHttpClient {
     }
 
     /** Any transport problem (connect/read timeout, refused, bad URL, interrupt) is thrown as IOException. */
-    public WebhookHttpResponse post(String url, UUID deliveryId, String body) throws IOException {
+    public WebhookHttpResponse post(String url, String secret, UUID deliveryId, String body) throws IOException {
+        String timestamp = String.valueOf(Instant.now().getEpochSecond());
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                     .timeout(readTimeout)
                     .header("Content-Type", "application/json")
                     .header("X-Webhook-Delivery-Id", deliveryId.toString())
+                    .header("X-Webhook-Timestamp", timestamp)
+                    .header("X-Webhook-Signature", HmacUtil.sign(secret, timestamp, body))
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());

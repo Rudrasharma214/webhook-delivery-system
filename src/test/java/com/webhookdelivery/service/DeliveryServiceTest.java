@@ -76,7 +76,7 @@ class DeliveryServiceTest {
 
     @Test
     void failureWithRetriesLeftLogsRetryScheduledAndPublishesToTheTier() throws IOException {
-        when(httpClient.post(eq(webhook.url()), any(UUID.class), eq(BODY))).thenReturn(new WebhookHttpResponse(500, "boom"));
+        when(httpClient.post(eq(webhook.url()), eq(webhook.secret()), any(UUID.class), eq(BODY))).thenReturn(new WebhookHttpResponse(500, "boom"));
 
         service.deliver(event, BODY, webhook, 2);
 
@@ -90,7 +90,7 @@ class DeliveryServiceTest {
 
     @Test
     void failureOnTheLastAttemptLogsDlqAndPublishesToTheDlq() throws IOException {
-        when(httpClient.post(eq(webhook.url()), any(UUID.class), eq(BODY))).thenThrow(new IOException("timeout"));
+        when(httpClient.post(eq(webhook.url()), eq(webhook.secret()), any(UUID.class), eq(BODY))).thenThrow(new IOException("timeout"));
 
         service.deliver(event, BODY, webhook, 4);
 

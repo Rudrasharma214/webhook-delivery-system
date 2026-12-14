@@ -73,7 +73,7 @@ public class DeliveryService {
         UUID deliveryId = UUID.randomUUID();
         WebhookHttpResponse response;
         try {
-            response = webhookHttpClient.post(webhook.url(), deliveryId, body);
+            response = webhookHttpClient.post(webhook.url(), webhook.secret(), deliveryId, body);
         } catch (IOException e) {
             recordFailure(deliveryId, event, body, webhook, attempt, null, e.toString());
             return;

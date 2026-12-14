@@ -118,10 +118,10 @@ webhook-delivery-system/
 
 ### Phase 5 — Polish & Security (Day 8)
 
-- [ ] HMAC-SHA256 signature (`X-Webhook-Signature` + timestamp) on each outgoing webhook request
-- [ ] Idempotency key (`Idempotency-Key` + `(tenant_id, idempotency_key)` constraint + Redis check) to prevent duplicate ingestion/delivery
+- [X] HMAC-SHA256 signature (`X-Webhook-Signature` + timestamp) on each outgoing webhook request
+- [X] Idempotency key (`Idempotency-Key` + `(tenant_id, idempotency_key)` constraint + Redis check) to prevent duplicate ingestion/delivery
 - [ ] Architecture diagram in `README.md`
-- [ ] Postman collection (or `curl`/HTTP test suite) for all APIs
+- [X] Postman collection (or `curl`/HTTP test suite) for all APIs
 
 ---
 

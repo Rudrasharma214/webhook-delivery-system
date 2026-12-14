@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Live test of Phase 4: retries with backoff, the DLQ, the already-delivered guard, the event status
+# Live test of Phase 4: retries with backoff (plus the HMAC signature on a delivered webhook), the DLQ, the already-delivered guard, the event status
 # rollup, and a webhook deleted in the middle of its retry chain.
 #
 # The real delays (1 min, 5 min, 30 min) add up to ~36 minutes, so start the stack with short ones:
@@ -99,6 +99,7 @@ if [ -n "$GOOD_URL" ]; then
   jtreq POST /webhooks "{\"code\":\"GOODHOOK\",\"url\":\"$GOOD_URL\",\"eventTypes\":[\"retry.test\"]}"
   equals "GOODHOOK created" 201 "$STATUS"
   GOOD_ID=$(jx "d['id']")
+  GOOD_SECRET=$(jx "d['secret']")
 fi
 jtreq POST /webhooks "{\"code\":\"BADHOOK\",\"url\":\"$BAD_URL\",\"eventTypes\":[\"retry.test\"]}"
 equals "BADHOOK created" 201 "$STATUS"
@@ -133,6 +134,16 @@ if [ -n "$GOOD_URL" ]; then
   GOOD_ROWS="[r for r in d if r['webhookConfigId']=='$GOOD_ID']"
   json_is "GOODHOOK has exactly one row: attempt 1 SUCCESS (never re-delivered)" \
     "len($GOOD_ROWS)==1 and $GOOD_ROWS[0]['status']=='SUCCESS' and $GOOD_ROWS[0]['attemptNumber']==1 and $GOOD_ROWS[0]['responseCode']==200"
+fi
+if [ -n "$GOOD_URL" ]; then
+  signature=$(curl -s -m 15 "https://webhook.site/token/$WH_TOKEN/requests" | python3 -c '
+import sys, json, hmac, hashlib
+r = json.load(sys.stdin)["data"][0]
+headers = {k.lower(): v[0] for k, v in r["headers"].items()}
+message = (headers["x-webhook-timestamp"] + "." + r["content"]).encode()
+expected = "sha256=" + hmac.new(sys.argv[1].encode(), message, hashlib.sha256).hexdigest()
+print("valid" if hmac.compare_digest(expected, headers["x-webhook-signature"]) else "invalid")' "$GOOD_SECRET")
+  equals "GOODHOOK received a valid X-Webhook-Signature" valid "$signature"
 fi
 json_is "log rows are ordered by webhook, then attempt" "[(r['webhookConfigId'], r['attemptNumber']) for r in d]==sorted((r['webhookConfigId'], r['attemptNumber']) for r in d)"
 
