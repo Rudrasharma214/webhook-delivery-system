@@ -18,6 +18,10 @@ A multi-tenant webhook delivery system built with **Java 25** and **Spring Boot 
   ```bash
   docker-compose -f docker-compose.yaml down
   ```
+- Format and lint the Java code (runs Maven in a container):
+  ```bash
+  docker run --rm -v "$PWD":/app -v webhook-m2:/root/.m2 -w /app maven:3.9-eclipse-temurin-25 mvn -B spotless:apply checkstyle:check
+  ```
 - Health check:
   ```bash
   curl http://localhost:8080/actuator/health
