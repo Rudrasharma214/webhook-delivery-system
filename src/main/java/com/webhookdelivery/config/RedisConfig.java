@@ -1,4 +1,3 @@
 package com.webhookdelivery.config;
 
-public class RedisConfig {
-}
+public class RedisConfig {}

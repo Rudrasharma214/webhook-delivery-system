@@ -13,8 +13,7 @@ public final class ApiKeyGenerator {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int TOKEN_BYTES = 32;
 
-    private ApiKeyGenerator() {
-    }
+    private ApiKeyGenerator() {}
 
     public static String newApiKey() {
         return "whk_" + randomToken();
@@ -36,8 +35,8 @@ public final class ApiKeyGenerator {
 
     /** Constant-time comparison of a presented key against the stored hash. */
     public static boolean matches(String apiKey, String apiKeyHash) {
-        return MessageDigest.isEqual(hash(apiKey).getBytes(StandardCharsets.UTF_8),
-                apiKeyHash.getBytes(StandardCharsets.UTF_8));
+        return MessageDigest.isEqual(
+                hash(apiKey).getBytes(StandardCharsets.UTF_8), apiKeyHash.getBytes(StandardCharsets.UTF_8));
     }
 
     private static String randomToken() {

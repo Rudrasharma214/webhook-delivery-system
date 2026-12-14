@@ -4,10 +4,9 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import org.hibernate.annotations.UuidGenerator;
-
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.hibernate.annotations.UuidGenerator;
 
 /** A company using the service; it owns its webhooks and events. */
 @Entity
@@ -30,8 +29,7 @@ public class Tenant {
     @Column(name = "created_at", updatable = false)
     private OffsetDateTime createdAt;
 
-    protected Tenant() {
-    }
+    protected Tenant() {}
 
     public Tenant(String name, String code, String apiKeyHash) {
         this.name = name;

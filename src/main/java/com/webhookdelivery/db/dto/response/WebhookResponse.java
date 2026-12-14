@@ -14,6 +14,4 @@ public record WebhookResponse(
         String secret,
         boolean active,
         OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-) {
-}
+        OffsetDateTime updatedAt) {}

@@ -1,7 +1,6 @@
 package com.webhookdelivery.db.dto.response;
 
 import com.webhookdelivery.db.enums.EventStatus;
-
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -12,6 +11,4 @@ public record EventResponse(
         String eventType,
         // PENDING until every webhook has succeeded or reached the DLQ.
         EventStatus status,
-        OffsetDateTime createdAt
-) {
-}
+        OffsetDateTime createdAt) {}

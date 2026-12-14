@@ -16,15 +16,14 @@ public class EventDeliveryConsumer {
     private final WebhookConfigService webhookConfigService;
     private final DeliveryService deliveryService;
 
-    public EventDeliveryConsumer(JsonMapper jsonMapper,
-                                 WebhookConfigService webhookConfigService,
-                                 DeliveryService deliveryService) {
+    public EventDeliveryConsumer(
+            JsonMapper jsonMapper, WebhookConfigService webhookConfigService, DeliveryService deliveryService) {
         this.jsonMapper = jsonMapper;
         this.webhookConfigService = webhookConfigService;
         this.deliveryService = deliveryService;
     }
 
-    /** The offset is committed only after every matching webhook has been attempted, logged and the event status refreshed. */
+    /** Commits the offset only after every matching webhook is attempted, logged and the status refreshed. */
     @KafkaListener(topics = "${webhook.kafka.topics.events}")
     public void onEvent(String message, Acknowledgment acknowledgment) {
         EventMessage event = jsonMapper.readValue(message, EventMessage.class);

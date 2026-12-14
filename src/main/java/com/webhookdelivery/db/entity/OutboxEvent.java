@@ -7,12 +7,11 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
+import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
-
-import java.time.OffsetDateTime;
-import java.util.UUID;
 
 /** A Kafka message saved in the same transaction as its event, then published by the poller. */
 @Entity
@@ -46,8 +45,7 @@ public class OutboxEvent {
     @Column(name = "published_at")
     private OffsetDateTime publishedAt;
 
-    protected OutboxEvent() {
-    }
+    protected OutboxEvent() {}
 
     public OutboxEvent(UUID eventId, String topic, String messageKey, String payload) {
         this.eventId = eventId;

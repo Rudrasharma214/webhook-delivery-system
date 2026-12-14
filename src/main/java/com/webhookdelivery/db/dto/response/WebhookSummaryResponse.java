@@ -12,6 +12,4 @@ public record WebhookSummaryResponse(
         List<String> eventTypes,
         boolean active,
         OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-) {
-}
+        OffsetDateTime updatedAt) {}

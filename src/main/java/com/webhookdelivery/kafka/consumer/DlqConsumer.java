@@ -1,4 +1,3 @@
 package com.webhookdelivery.kafka.consumer;
 
-public class DlqConsumer {
-}
+public class DlqConsumer {}

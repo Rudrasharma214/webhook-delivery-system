@@ -2,6 +2,8 @@ package com.webhookdelivery.kafka.consumer;
 
 import com.webhookdelivery.kafka.message.RetryMessage;
 import com.webhookdelivery.service.RetryService;
+import java.time.Duration;
+import java.time.Instant;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.listener.MessageListenerContainer;
@@ -10,14 +12,9 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.time.Duration;
-import java.time.Instant;
-
 /**
- * One listener (and container) per retry tier. Every message in a tier has the same delay, so due times
- * rise with the offset and only the head message ever has to wait. When the head is not due yet the
- * container is paused (no sleeping, polling continues) and the record is handed back with nack(0);
- * a scheduled resume re-delivers it once it is due. Ack mode is MANUAL.
+ * One listener per retry tier. A record that is not due pauses its container (no sleeping),
+ * and is re-delivered on resume. Offsets are committed manually.
  */
 @Component
 public class RetryConsumer {
@@ -27,10 +24,11 @@ public class RetryConsumer {
     private final KafkaListenerEndpointRegistry listenerRegistry;
     private final TaskScheduler taskScheduler;
 
-    public RetryConsumer(JsonMapper jsonMapper,
-                         RetryService retryService,
-                         KafkaListenerEndpointRegistry listenerRegistry,
-                         TaskScheduler taskScheduler) {
+    public RetryConsumer(
+            JsonMapper jsonMapper,
+            RetryService retryService,
+            KafkaListenerEndpointRegistry listenerRegistry,
+            TaskScheduler taskScheduler) {
         this.jsonMapper = jsonMapper;
         this.retryService = retryService;
         this.listenerRegistry = listenerRegistry;

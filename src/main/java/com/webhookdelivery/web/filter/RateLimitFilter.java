@@ -6,13 +6,12 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-
-import java.io.IOException;
 
 /**
  * Per-IP rate limiting, before authentication and after CORS, so 429 responses carry CORS headers.
@@ -23,8 +22,9 @@ import java.io.IOException;
 public class RateLimitFilter extends OncePerRequestFilter {
 
     // Written by hand: a filter runs outside the controller exception handler.
-    private static final String TOO_MANY_REQUESTS_BODY = "{\"type\":\"about:blank\",\"title\":\"Too Many Requests\",\"status\":429,"
-            + "\"detail\":\"Rate limit exceeded, retry after the time given in the Retry-After header\"}";
+    private static final String TOO_MANY_REQUESTS_BODY =
+            "{\"type\":\"about:blank\",\"title\":\"Too Many Requests\",\"status\":429,"
+                    + "\"detail\":\"Rate limit exceeded, retry after the time given in the Retry-After header\"}";
 
     private final RateLimitService rateLimitService;
 

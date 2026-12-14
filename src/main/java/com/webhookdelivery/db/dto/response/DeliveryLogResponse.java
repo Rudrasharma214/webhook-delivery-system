@@ -1,7 +1,6 @@
 package com.webhookdelivery.db.dto.response;
 
 import com.webhookdelivery.db.enums.DeliveryStatus;
-
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -21,6 +20,4 @@ public record DeliveryLogResponse(
         OffsetDateTime nextRetryAt,
         // Set only on success.
         OffsetDateTime deliveredAt,
-        OffsetDateTime createdAt
-) {
-}
+        OffsetDateTime createdAt) {}

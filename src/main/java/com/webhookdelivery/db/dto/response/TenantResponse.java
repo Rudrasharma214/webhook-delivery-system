@@ -10,6 +10,4 @@ public record TenantResponse(
         String code,
         // Plain API key, shown only in this response.
         String apiKey,
-        OffsetDateTime createdAt
-) {
-}
+        OffsetDateTime createdAt) {}

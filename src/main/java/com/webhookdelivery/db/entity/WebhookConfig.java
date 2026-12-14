@@ -4,12 +4,11 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
+import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
-
-import java.time.OffsetDateTime;
-import java.util.UUID;
 
 /** A tenant's endpoint and the event types it subscribes to. */
 @Entity
@@ -49,8 +48,7 @@ public class WebhookConfig {
     @Column(name = "deleted_at")
     private OffsetDateTime deletedAt;
 
-    protected WebhookConfig() {
-    }
+    protected WebhookConfig() {}
 
     public WebhookConfig(UUID tenantId, String code, String url, String[] eventTypes, String secret) {
         this.tenantId = tenantId;

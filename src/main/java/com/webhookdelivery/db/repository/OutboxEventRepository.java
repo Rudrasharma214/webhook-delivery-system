@@ -1,12 +1,11 @@
 package com.webhookdelivery.db.repository;
 
 import com.webhookdelivery.db.entity.OutboxEvent;
+import java.util.List;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-
-import java.util.List;
-import java.util.UUID;
 
 /** Database access for the outbox. */
 public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> {

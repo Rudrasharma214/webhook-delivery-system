@@ -7,10 +7,9 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import org.hibernate.annotations.Immutable;
-
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.hibernate.annotations.Immutable;
 
 /**
  * One row per delivery attempt. Rows are insert-only: {@link Immutable} makes Hibernate ignore updates.
@@ -52,13 +51,19 @@ public class DeliveryLog {
     @Column(name = "created_at")
     private OffsetDateTime createdAt;
 
-    protected DeliveryLog() {
-    }
+    protected DeliveryLog() {}
 
-    /** The id is assigned by the caller because it is sent to the receiver as X-Webhook-Delivery-Id before the attempt is logged. */
-    public DeliveryLog(UUID id, UUID eventId, UUID webhookConfigId, int attemptNumber, DeliveryStatus status,
-                       Integer responseCode, String errorMessage,
-                       OffsetDateTime nextRetryAt, OffsetDateTime deliveredAt) {
+    /** The caller assigns the id: it is sent as X-Webhook-Delivery-Id before the attempt is logged. */
+    public DeliveryLog(
+            UUID id,
+            UUID eventId,
+            UUID webhookConfigId,
+            int attemptNumber,
+            DeliveryStatus status,
+            Integer responseCode,
+            String errorMessage,
+            OffsetDateTime nextRetryAt,
+            OffsetDateTime deliveredAt) {
         this.id = id;
         this.eventId = eventId;
         this.webhookConfigId = webhookConfigId;

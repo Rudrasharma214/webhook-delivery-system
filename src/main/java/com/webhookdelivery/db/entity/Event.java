@@ -7,12 +7,11 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
+import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.type.SqlTypes;
-
-import java.time.OffsetDateTime;
-import java.util.UUID;
 
 /** An event sent in by a tenant; only its status changes after it is saved. */
 @Entity
@@ -44,8 +43,7 @@ public class Event {
     @Column(name = "created_at", updatable = false)
     private OffsetDateTime createdAt;
 
-    protected Event() {
-    }
+    protected Event() {}
 
     public Event(UUID tenantId, String eventType, String payload, String idempotencyKey) {
         this.tenantId = tenantId;

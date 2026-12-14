@@ -23,7 +23,9 @@ public class AdminController {
     /** Issues a new API key (returned once) and invalidates the tenant's current one. */
     @PostMapping("/{tenantCode}/rotate-key")
     public TenantResponse rotateKey(@PathVariable String tenantCode) {
-        return tenantService.rotateKey(tenantCode).orElseThrow(
-                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tenant '" + tenantCode + "' not found"));
+        return tenantService
+                .rotateKey(tenantCode)
+                .orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Tenant '" + tenantCode + "' not found"));
     }
 }

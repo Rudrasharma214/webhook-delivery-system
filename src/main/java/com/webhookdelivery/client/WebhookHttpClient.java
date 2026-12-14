@@ -1,9 +1,6 @@
 package com.webhookdelivery.client;
 
 import com.webhookdelivery.util.HmacUtil;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -12,6 +9,8 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
 
 @Component
 public class WebhookHttpClient {
@@ -19,8 +18,7 @@ public class WebhookHttpClient {
     private final HttpClient httpClient;
     private final Duration readTimeout;
 
-    public WebhookHttpClient(HttpClient httpClient,
-                             @Value("${webhook.delivery.read-timeout-ms}") long readTimeoutMs) {
+    public WebhookHttpClient(HttpClient httpClient, @Value("${webhook.delivery.read-timeout-ms}") long readTimeoutMs) {
         this.httpClient = httpClient;
         this.readTimeout = Duration.ofMillis(readTimeoutMs);
     }

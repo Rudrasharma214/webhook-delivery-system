@@ -1,11 +1,10 @@
 package com.webhookdelivery.db.repository;
 
 import com.webhookdelivery.db.entity.WebhookConfig;
-import org.springframework.data.jpa.repository.JpaRepository;
-
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
 
 /** Database access for webhooks; every query here skips soft-deleted rows. */
 public interface WebhookConfigRepository extends JpaRepository<WebhookConfig, UUID> {

@@ -9,9 +9,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Publishes NEW outbox rows to Kafka and marks them PUBLISHED.
- * If a send fails, the exception rolls back the whole batch and the rows are retried on the next poll
- * (at-least-once: consumers must tolerate duplicates, keyed by eventId).
+ * Publishes NEW outbox rows to Kafka and marks them PUBLISHED. A failed send rolls back the batch
+ * for the next poll, so delivery is at-least-once: consumers must tolerate duplicates.
  */
 @Service
 public class OutboxPollerService {
@@ -20,9 +19,10 @@ public class OutboxPollerService {
     private final EventPublisher eventPublisher;
     private final int batchSize;
 
-    public OutboxPollerService(OutboxEventRepository outboxEventRepository,
-                               EventPublisher eventPublisher,
-                               @Value("${webhook.outbox.batch-size}") int batchSize) {
+    public OutboxPollerService(
+            OutboxEventRepository outboxEventRepository,
+            EventPublisher eventPublisher,
+            @Value("${webhook.outbox.batch-size}") int batchSize) {
         this.outboxEventRepository = outboxEventRepository;
         this.eventPublisher = eventPublisher;
         this.batchSize = batchSize;

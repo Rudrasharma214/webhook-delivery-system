@@ -1,12 +1,11 @@
 package com.webhookdelivery.util;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.webhookdelivery.db.enums.DeliveryStatus;
 import com.webhookdelivery.db.enums.EventStatus;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-
-import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.api.Test;
 
 class EventStatusRollupTest {
 
@@ -30,7 +29,8 @@ class EventStatusRollupTest {
 
     @Test
     void staysPendingWhileAnyWebhookIsStillRetrying() {
-        assertThat(EventStatusRollup.of(List.of(DeliveryStatus.SUCCESS, DeliveryStatus.RETRY_SCHEDULED))).isEmpty();
+        assertThat(EventStatusRollup.of(List.of(DeliveryStatus.SUCCESS, DeliveryStatus.RETRY_SCHEDULED)))
+                .isEmpty();
     }
 
     @Test

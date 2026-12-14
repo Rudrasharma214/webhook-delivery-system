@@ -7,11 +7,9 @@ import java.util.Optional;
 /** Pure retry-tier selection: tier i handles the retry after failed attempt i+1. */
 public final class RetryTiers {
 
-    public record Tier(String topic, Duration delay) {
-    }
+    public record Tier(String topic, Duration delay) {}
 
-    private RetryTiers() {
-    }
+    private RetryTiers() {}
 
     /** The tier for the retry after failedAttempt (1-based), or empty when all retries are used up (-> DLQ). */
     public static Optional<Tier> forFailedAttempt(int failedAttempt, List<Tier> tiers) {

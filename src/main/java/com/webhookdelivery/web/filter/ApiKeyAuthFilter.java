@@ -5,16 +5,15 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import java.io.IOException;
-import java.util.Optional;
-import java.util.UUID;
-
 /**
- * Authenticates every request by X-Tenant-ID (the tenant code) and X-API-Key, except tenant registration, actuator and /admin (which uses AdminKeyAuthFilter).
+ * Checks X-Tenant-ID (tenant code) and X-API-Key on everything except signup, actuator and /admin.
  * The authenticated tenant id is exposed to controllers as a request attribute.
  */
 @Component
@@ -26,8 +25,9 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
     private static final String TENANT_CODE_HEADER = "X-Tenant-ID";
 
     // One message for every failure, so it does not reveal whether a tenant code exists.
-    private static final String UNAUTHORIZED_BODY = "{\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,"
-            + "\"detail\":\"Missing or invalid X-Tenant-ID / X-API-Key header\"}";
+    private static final String UNAUTHORIZED_BODY =
+            "{\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,"
+                    + "\"detail\":\"Missing or invalid X-Tenant-ID / X-API-Key header\"}";
 
     private final TenantService tenantService;
 

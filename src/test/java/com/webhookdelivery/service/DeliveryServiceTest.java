@@ -1,5 +1,14 @@
 package com.webhookdelivery.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
 import com.webhookdelivery.client.WebhookHttpClient;
 import com.webhookdelivery.client.WebhookHttpResponse;
 import com.webhookdelivery.db.dto.response.WebhookResponse;
@@ -11,6 +20,11 @@ import com.webhookdelivery.db.repository.EventRepository;
 import com.webhookdelivery.kafka.message.EventMessage;
 import com.webhookdelivery.kafka.producer.EventPublisher;
 import com.webhookdelivery.util.RetryTiers;
+import java.io.IOException;
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,36 +33,35 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.io.IOException;
-import java.time.Duration;
-import java.time.OffsetDateTime;
-import java.util.List;
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
-
 @ExtendWith(MockitoExtension.class)
 class DeliveryServiceTest {
 
     private static final String BODY = "{}";
 
-    @Mock WebhookHttpClient httpClient;
-    @Mock DeliveryLogRepository deliveryLogRepository;
-    @Mock EventRepository eventRepository;
-    @Mock EventPublisher eventPublisher;
+    @Mock
+    WebhookHttpClient httpClient;
+
+    @Mock
+    DeliveryLogRepository deliveryLogRepository;
+
+    @Mock
+    EventRepository eventRepository;
+
+    @Mock
+    EventPublisher eventPublisher;
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final UUID tenantId = UUID.randomUUID();
     private final UUID eventId = UUID.randomUUID();
     private final WebhookResponse webhook = new WebhookResponse(
-            UUID.randomUUID(), "PAYMENTS", "https://example.test/hook", List.of("a.b"), "secret", true, OffsetDateTime.now(), OffsetDateTime.now());
+            UUID.randomUUID(),
+            "PAYMENTS",
+            "https://example.test/hook",
+            List.of("a.b"),
+            "secret",
+            true,
+            OffsetDateTime.now(),
+            OffsetDateTime.now());
     private EventMessage event;
     private DeliveryService service;
 
@@ -59,13 +72,14 @@ class DeliveryServiceTest {
                 new RetryTiers.Tier("retry.1m", Duration.ofMinutes(1)),
                 new RetryTiers.Tier("retry.5m", Duration.ofMinutes(5)),
                 new RetryTiers.Tier("retry.30m", Duration.ofMinutes(30)));
-        service = new DeliveryService(httpClient, deliveryLogRepository, eventRepository, eventPublisher,
-                jsonMapper, tiers, "dlq");
+        service = new DeliveryService(
+                httpClient, deliveryLogRepository, eventRepository, eventPublisher, jsonMapper, tiers, "dlq");
     }
 
     @Test
     void skipsDeliveryWhenEventAndWebhookAreAlreadySuccess() {
-        when(deliveryLogRepository.existsByEventIdAndWebhookConfigIdAndStatus(eventId, webhook.id(), DeliveryStatus.SUCCESS))
+        when(deliveryLogRepository.existsByEventIdAndWebhookConfigIdAndStatus(
+                        eventId, webhook.id(), DeliveryStatus.SUCCESS))
                 .thenReturn(true);
 
         service.deliver(event, BODY, webhook, 2);
@@ -76,7 +90,8 @@ class DeliveryServiceTest {
 
     @Test
     void failureWithRetriesLeftLogsRetryScheduledAndPublishesToTheTier() throws IOException {
-        when(httpClient.post(eq(webhook.url()), eq(webhook.secret()), any(UUID.class), eq(BODY))).thenReturn(new WebhookHttpResponse(500, "boom"));
+        when(httpClient.post(eq(webhook.url()), eq(webhook.secret()), any(UUID.class), eq(BODY)))
+                .thenReturn(new WebhookHttpResponse(500, "boom"));
 
         service.deliver(event, BODY, webhook, 2);
 
@@ -90,7 +105,8 @@ class DeliveryServiceTest {
 
     @Test
     void failureOnTheLastAttemptLogsDlqAndPublishesToTheDlq() throws IOException {
-        when(httpClient.post(eq(webhook.url()), eq(webhook.secret()), any(UUID.class), eq(BODY))).thenThrow(new IOException("timeout"));
+        when(httpClient.post(eq(webhook.url()), eq(webhook.secret()), any(UUID.class), eq(BODY)))
+                .thenThrow(new IOException("timeout"));
 
         service.deliver(event, BODY, webhook, 4);
 
@@ -103,10 +119,11 @@ class DeliveryServiceTest {
     @Test
     void refreshEventStatusUsesTheLatestAttemptPerWebhook() {
         UUID secondWebhookId = UUID.randomUUID();
-        when(deliveryLogRepository.findByEventIdOrderByWebhookConfigIdAscAttemptNumberAsc(eventId)).thenReturn(List.of(
-                log(webhook.id(), 1, DeliveryStatus.RETRY_SCHEDULED),
-                log(webhook.id(), 2, DeliveryStatus.SUCCESS),
-                log(secondWebhookId, 4, DeliveryStatus.DLQ)));
+        when(deliveryLogRepository.findByEventIdOrderByWebhookConfigIdAscAttemptNumberAsc(eventId))
+                .thenReturn(List.of(
+                        log(webhook.id(), 1, DeliveryStatus.RETRY_SCHEDULED),
+                        log(webhook.id(), 2, DeliveryStatus.SUCCESS),
+                        log(secondWebhookId, 4, DeliveryStatus.DLQ)));
 
         service.refreshEventStatus(eventId);
 
@@ -115,8 +132,8 @@ class DeliveryServiceTest {
 
     @Test
     void refreshEventStatusLeavesEventPendingWhileARetryIsScheduled() {
-        when(deliveryLogRepository.findByEventIdOrderByWebhookConfigIdAscAttemptNumberAsc(eventId)).thenReturn(List.of(
-                log(webhook.id(), 1, DeliveryStatus.RETRY_SCHEDULED)));
+        when(deliveryLogRepository.findByEventIdOrderByWebhookConfigIdAscAttemptNumberAsc(eventId))
+                .thenReturn(List.of(log(webhook.id(), 1, DeliveryStatus.RETRY_SCHEDULED)));
 
         service.refreshEventStatus(eventId);
 
