@@ -20,10 +20,12 @@ import java.util.UUID;
 @Component
 public class ApiKeyAuthFilter extends OncePerRequestFilter {
 
+    // Request attribute the controllers read the authenticated tenant id from.
     public static final String TENANT_ID_ATTRIBUTE = "authenticatedTenantId";
     private static final String API_KEY_HEADER = "X-API-Key";
     private static final String TENANT_CODE_HEADER = "X-Tenant-ID";
 
+    // One message for every failure, so it does not reveal whether a tenant code exists.
     private static final String UNAUTHORIZED_BODY = "{\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,"
             + "\"detail\":\"Missing or invalid X-Tenant-ID / X-API-Key header\"}";
 
@@ -33,6 +35,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
         this.tenantService = tenantService;
     }
 
+    // No tenant key check for: signup (no key yet), health checks, and /admin (checked by its own filter).
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
@@ -43,6 +46,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        // Both headers are required; the database is queried only when both are present.
         String tenantCode = request.getHeader(TENANT_CODE_HEADER);
         String apiKey = request.getHeader(API_KEY_HEADER);
         Optional<UUID> tenantId = tenantCode == null || apiKey == null
@@ -54,6 +58,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
             response.getWriter().write(UNAUTHORIZED_BODY);
             return;
         }
+        // Controllers take the tenant from here, never from the URL or body.
         request.setAttribute(TENANT_ID_ATTRIBUTE, tenantId.get());
         chain.doFilter(request, response);
     }

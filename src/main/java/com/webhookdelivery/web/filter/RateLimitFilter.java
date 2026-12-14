@@ -15,14 +15,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
 /**
- * Per-IP rate limiting, ahead of authentication and behind CORS (so 429 responses carry CORS headers).
- * Applies the IP wall to every request, blocks IPs that fail authentication too often or spam POST /tenants.
- * The IP is the direct peer address; behind a reverse proxy it would be the proxy's address.
+ * Per-IP rate limiting, before authentication and after CORS, so 429 responses carry CORS headers.
+ * The IP is the direct peer address: behind a reverse proxy it would be the proxy's.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
 public class RateLimitFilter extends OncePerRequestFilter {
 
+    // Written by hand: a filter runs outside the controller exception handler.
     private static final String TOO_MANY_REQUESTS_BODY = "{\"type\":\"about:blank\",\"title\":\"Too Many Requests\",\"status\":429,"
             + "\"detail\":\"Rate limit exceeded, retry after the time given in the Retry-After header\"}";
 
@@ -32,6 +32,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         this.rateLimitService = rateLimitService;
     }
 
+    // Health checks are never limited.
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return request.getRequestURI().startsWith("/actuator");
@@ -43,15 +44,18 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String ip = request.getRemoteAddr();
         Scope scope = scopeOf(request);
 
+        // 1. Already blocked for this kind of endpoint.
         long blockedSeconds = rateLimitService.blockedSeconds(scope, ip);
         if (blockedSeconds > 0) {
             reject(response, blockedSeconds);
             return;
         }
+        // 2. Too many requests from this IP in the current second.
         if (rateLimitService.ipWallExceeded(ip)) {
             reject(response, 1);
             return;
         }
+        // 3. Every tenant registration counts, whether it succeeds or not.
         if (scope == Scope.REGISTER && rateLimitService.hit(scope, ip)) {
             reject(response, rateLimitService.blockedSeconds(scope, ip));
             return;
@@ -59,11 +63,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
         chain.doFilter(request, response);
 
+        // Elsewhere only failures count, so this runs after authentication has answered.
         if (scope != Scope.REGISTER && response.getStatus() == HttpServletResponse.SC_UNAUTHORIZED) {
             rateLimitService.hit(scope, ip);
         }
     }
 
+    // Picks which block and limit apply to the request.
     private static Scope scopeOf(HttpServletRequest request) {
         String path = request.getRequestURI();
         if (path.startsWith("/admin")) {
@@ -75,6 +81,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         return Scope.LOGIN;
     }
 
+    // 429 with Retry-After, never less than 1 second.
     private static void reject(HttpServletResponse response, long retryAfterSeconds) throws IOException {
         response.setStatus(429);
         response.setHeader("Retry-After", String.valueOf(Math.max(retryAfterSeconds, 1)));
