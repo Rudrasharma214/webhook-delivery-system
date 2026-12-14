@@ -4,7 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
-/** A webhook as read back later: the signing secret is only returned by WebhookResponse at creation. */
+/** A webhook as read back later, without the signing secret. */
 public record WebhookSummaryResponse(
         UUID id,
         String code,

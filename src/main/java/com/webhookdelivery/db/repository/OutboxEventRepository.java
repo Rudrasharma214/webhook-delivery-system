@@ -8,12 +8,11 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.UUID;
 
+/** Database access for the outbox. */
 public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> {
 
-    /**
-     * Locks the oldest unpublished rows. SKIP LOCKED lets several app instances poll concurrently
-     * without publishing the same row twice. Must be called inside a transaction.
-     */
+    // Locks the oldest unpublished rows; call inside a transaction.
+    // SKIP LOCKED lets several app instances poll without publishing a row twice.
     @Query(value = """
             SELECT * FROM outbox_events
             WHERE status = 'NEW'

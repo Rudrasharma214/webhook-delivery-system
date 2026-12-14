@@ -9,6 +9,7 @@ import org.hibernate.annotations.UuidGenerator;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+/** A company using the service; it owns its webhooks and events. */
 @Entity
 @Table(name = "tenants")
 public class Tenant {
@@ -19,8 +20,10 @@ public class Tenant {
 
     private String name;
 
+    /** Unique public identifier chosen at registration, sent as X-Tenant-ID. */
     private String code;
 
+    /** Only the SHA-256 hash is stored; the key itself is shown once. */
     @Column(name = "api_key_hash")
     private String apiKeyHash;
 
@@ -45,6 +48,7 @@ public class Tenant {
         return name;
     }
 
+    /** Replaces the key hash, so the old API key stops working immediately. */
     public void rotateApiKey(String apiKeyHash) {
         this.apiKeyHash = apiKeyHash;
     }

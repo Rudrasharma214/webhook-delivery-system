@@ -29,6 +29,7 @@ public class DeliveryLog {
     @Column(name = "webhook_config_id")
     private UUID webhookConfigId;
 
+    /** 1 is the first delivery; higher numbers are retries. */
     @Column(name = "attempt_number")
     private int attemptNumber;
 
@@ -41,6 +42,7 @@ public class DeliveryLog {
     @Column(name = "error_message")
     private String errorMessage;
 
+    /** Set only on RETRY_SCHEDULED rows. */
     @Column(name = "next_retry_at")
     private OffsetDateTime nextRetryAt;
 

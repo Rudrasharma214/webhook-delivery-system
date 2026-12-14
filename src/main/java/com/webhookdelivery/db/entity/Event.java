@@ -14,6 +14,7 @@ import org.hibernate.type.SqlTypes;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+/** An event sent in by a tenant; only its status changes after it is saved. */
 @Entity
 @Table(name = "events")
 public class Event {
@@ -32,9 +33,11 @@ public class Event {
     @Column(updatable = false)
     private String payload;
 
+    /** Optional; unique per tenant, so a repeated request does not create a second event. */
     @Column(name = "idempotency_key", updatable = false)
     private String idempotencyKey;
 
+    /** Stays PENDING until every webhook has succeeded or reached the DLQ. */
     @Enumerated(EnumType.STRING)
     private EventStatus status;
 

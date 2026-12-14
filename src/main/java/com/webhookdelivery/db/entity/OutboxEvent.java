@@ -14,6 +14,7 @@ import org.hibernate.type.SqlTypes;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+/** A Kafka message saved in the same transaction as its event, then published by the poller. */
 @Entity
 @Table(name = "outbox_events")
 public class OutboxEvent {
@@ -28,6 +29,7 @@ public class OutboxEvent {
     @Column(updatable = false)
     private String topic;
 
+    /** Kafka partition key (the tenant id). */
     @Column(name = "message_key", updatable = false)
     private String messageKey;
 
@@ -56,6 +58,7 @@ public class OutboxEvent {
         this.createdAt = OffsetDateTime.now();
     }
 
+    /** Called once Kafka has accepted the message, so it is not sent again. */
     public void markPublished() {
         this.status = OutboxStatus.PUBLISHED;
         this.publishedAt = OffsetDateTime.now();
