@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+/** Event ingestion: POST /events. */
 @RestController
 @RequestMapping("/events")
 public class EventController {
@@ -26,6 +27,7 @@ public class EventController {
         this.eventService = eventService;
     }
 
+    /** Saves the event and answers 202; delivery happens later. A repeated Idempotency-Key returns the first event. */
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
     public EventResponse ingest(

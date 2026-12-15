@@ -25,8 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The tenant is identified by the X-Tenant-ID header (checked by ApiKeyAuthFilter); a webhook is
- * identified by its caller-chosen code in the path. A webhook of another tenant is reported as 404.
+ * Webhook CRUD under /webhooks. The tenant comes from X-Tenant-ID (ApiKeyAuthFilter), a webhook from its code
+ * in the path; another tenant's webhook is reported as 404.
  */
 @RestController
 @RequestMapping("/webhooks")
@@ -38,6 +38,7 @@ public class WebhookController {
         this.webhookConfigService = webhookConfigService;
     }
 
+    /** Registers a webhook and returns its signing secret, the only time it is shown. 409 if the code is taken. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public WebhookResponse create(
@@ -53,17 +54,20 @@ public class WebhookController {
                         null));
     }
 
+    /** All of the tenant's webhooks, oldest first, without secrets. */
     @GetMapping
     public List<WebhookSummaryResponse> list(@RequestAttribute(ApiKeyAuthFilter.TENANT_ID_ATTRIBUTE) UUID tenantId) {
         return webhookConfigService.list(tenantId);
     }
 
+    /** One webhook by code, without its secret. */
     @GetMapping("/{webhookCode}")
     public WebhookSummaryResponse get(
             @RequestAttribute(ApiKeyAuthFilter.TENANT_ID_ATTRIBUTE) UUID tenantId, @PathVariable String webhookCode) {
         return webhookConfigService.get(tenantId, webhookCode).orElseThrow(() -> notFound(webhookCode));
     }
 
+    /** Replaces url, event types and active flag; the code and secret never change. */
     @PutMapping("/{webhookCode}")
     public WebhookSummaryResponse update(
             @RequestAttribute(ApiKeyAuthFilter.TENANT_ID_ATTRIBUTE) UUID tenantId,
@@ -72,6 +76,7 @@ public class WebhookController {
         return webhookConfigService.update(tenantId, webhookCode, request).orElseThrow(() -> notFound(webhookCode));
     }
 
+    /** Soft delete: the webhook stops receiving events but its history is kept. */
     @DeleteMapping("/{webhookCode}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(
@@ -81,6 +86,7 @@ public class WebhookController {
         }
     }
 
+    // Also used for another tenant's webhook, so its existence is not revealed.
     private static ResponseStatusException notFound(String webhookCode) {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "Webhook '" + webhookCode + "' not found");
     }

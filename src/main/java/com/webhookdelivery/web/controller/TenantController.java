@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+/** Tenant signup (open) and reading the authenticated tenant. */
 @RestController
 @RequestMapping("/tenants")
 public class TenantController {
@@ -37,6 +38,7 @@ public class TenantController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tenant not found"));
     }
 
+    /** Open endpoint; the plain API key appears only in this response. 409 if the code is taken. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TenantResponse create(@Valid @RequestBody CreateTenantRequest request) {

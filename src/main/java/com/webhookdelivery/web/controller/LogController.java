@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+/** Delivery history of one event: GET /events/{eventId}/logs. */
 @RestController
 @RequestMapping("/events/{eventId}/logs")
 public class LogController {
