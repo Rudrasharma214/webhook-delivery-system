@@ -41,7 +41,7 @@ webhook-delivery-system/
 ├── Dockerfile
 ├── docker-compose.yaml
 ├── pom.xml
-├── PLAN.md
+├── docs/PLAN.md
 └── README.md
 ```
 

@@ -71,4 +71,4 @@ src/main/resources/
 - Spring Boot 4 defaults to Jackson 3 (`tools.jackson.*`) if configuring object mappers directly.
 
 ## Reference
-See `PLAN.md` for database schema, architecture flows, build phases, and interview talking points.
+See `docs/PLAN.md` for database schema, architecture flows, build phases, and interview talking points.

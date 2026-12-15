@@ -1,0 +1,880 @@
+openapi: 3.0.3
+info:
+  title: Webhook Delivery System API
+  version: 0.1.0
+  description: |
+    Multi-tenant webhook delivery. Tenants register webhook endpoints, ingest events, and
+    inspect delivery attempts.
+
+    **Authentication:** every endpoint except `POST /tenants` and `/actuator/**` requires two headers:
+    `X-Tenant-ID` (the tenant `code` chosen at registration) and `X-API-Key` (the key returned once
+    by `POST /tenants`). The tenant is never passed in the URL or query string. A missing header,
+    an unknown code or a key that does not belong to that code all return 401.
+    The `/admin/**` endpoints use the platform admin key (`X-Admin-Key`) instead.
+
+    **Rate limiting (per client IP):** every endpoint except `/actuator/**` allows at most 100 requests
+    per second per IP. An IP is blocked for one hour (429 with `Retry-After`) after more than 10 failed
+    authentications in a minute on tenant endpoints, more than 5 failed `X-Admin-Key` attempts in a
+    minute on `/admin/**`, or more than 5 `POST /tenants` calls in an hour. All limits are configurable.
+
+    **Delivery flow:** an ingested event is written to the database together with an outbox row,
+    published to Kafka, and POSTed to every active webhook subscribed to its event type.
+    A failed attempt is retried after 1 min, 5 min and 30 min (4 attempts in total) and then
+    moved to the dead-letter queue.
+
+    **Outgoing webhook request:** `POST <webhook url>` with `Content-Type: application/json`,
+    headers `X-Webhook-Delivery-Id` (unique per attempt), `X-Webhook-Timestamp` (Unix seconds),
+    `X-Webhook-Signature` and this body:
+    `{"eventId": "...", "tenantId": "...", "eventType": "...", "payload": { ... }}`.
+
+    **Verifying the signature:** `X-Webhook-Signature` is `sha256=<hex>`, the HMAC-SHA256 of
+    `<X-Webhook-Timestamp>.<raw request body>` keyed with the webhook's `secret` (the whole string,
+    including `whsec_`). Compare in constant time, reject old timestamps to prevent replays, and use
+    `eventId` to ignore an event you have already processed.
+
+    Any 2xx response counts as delivered; anything else (or a timeout) is a failed attempt.
+servers:
+  - url: http://localhost:8080
+    description: Local Docker Compose stack
+tags:
+  - name: Tenants
+  - name: Webhooks
+  - name: Events
+  - name: Delivery logs
+  - name: Admin
+  - name: Health
+
+paths:
+  /tenants:
+    post:
+      tags: [Tenants]
+      summary: Register a tenant
+      description: |
+        Creates a tenant and returns its API key. The key is shown only once; only its SHA-256 hash is stored.
+        `code` must be unique across the whole service; it is the value sent as `X-Tenant-ID` afterwards.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTenantRequest'
+            example:
+              name: Acme Corp
+              code: ACME
+      responses:
+        '201':
+          description: Tenant created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantResponse'
+        '400':
+          description: Validation failed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                title: Bad Request
+                status: 400
+                detail: "Validation failed"
+                instance: /tenants
+                errors:
+                  - "code: must be 3-64 characters: uppercase letters, digits, '-' or '_'"
+        '409':
+          description: The tenant code is already taken.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                title: Conflict
+                status: 409
+                detail: "Tenant code 'ACME' is already taken"
+                instance: /tenants
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+    get:
+      tags: [Tenants]
+      summary: Get the authenticated tenant
+      description: The tenant identified by `X-Tenant-ID` + `X-API-Key`. The API key is never returned again.
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+        - $ref: '#/components/parameters/ApiKeyHeader'
+      responses:
+        '200':
+          description: The tenant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantInfoResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /webhooks:
+    get:
+      tags: [Webhooks]
+      summary: List webhook endpoints
+      description: All non-deleted webhooks of the authenticated tenant (active and inactive), oldest first. The signing secret is not included.
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+        - $ref: '#/components/parameters/ApiKeyHeader'
+      responses:
+        '200':
+          description: Webhooks (empty array if none)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WebhookSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags: [Webhooks]
+      summary: Register a webhook endpoint
+      description: |
+        Subscribes a URL to one or more event types for the authenticated tenant (`X-Tenant-ID`).
+        `code` is chosen by the caller, unique per tenant, and identifies the webhook in `/webhooks/{webhookCode}`.
+        The signing secret is generated by the server and returned only in this response.
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+        - $ref: '#/components/parameters/ApiKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWebhookRequest'
+            example:
+              code: PAYMENTS
+              url: https://example.com/hooks/payments
+              eventTypes: [payment.success, payment.failed]
+      responses:
+        '201':
+          description: Webhook registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookResponse'
+        '400':
+          description: Validation failed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                title: Bad Request
+                status: 400
+                detail: "Validation failed"
+                instance: /webhooks
+                errors:
+                  - "url: must be a valid http(s) URL"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '409':
+          description: The tenant already has a webhook with this code.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                title: Conflict
+                status: 409
+                detail: "Webhook code 'PAYMENTS' is already used by this tenant"
+                instance: /webhooks
+
+  /webhooks/{webhookCode}:
+    parameters:
+      - name: webhookCode
+        in: path
+        required: true
+        description: The code chosen when the webhook was created (unique per tenant).
+        schema:
+          type: string
+          example: PAYMENTS
+    get:
+      tags: [Webhooks]
+      summary: Get a webhook endpoint
+      description: The signing secret is not included.
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+        - $ref: '#/components/parameters/ApiKeyHeader'
+      responses:
+        '200':
+          description: The webhook
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '404':
+          description: No webhook with this code for the authenticated tenant (unknown, deleted, or another tenant's).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                title: Not Found
+                status: 404
+                detail: "Webhook 'PAYMENTS' not found"
+                instance: /webhooks/PAYMENTS
+    put:
+      tags: [Webhooks]
+      summary: Update a webhook endpoint
+      description: |
+        Replaces `url`, `eventTypes` and `active`; the `code` cannot be changed (set `active` to false to pause deliveries without deleting).
+        The signing secret does not change. Takes effect immediately for new events.
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+        - $ref: '#/components/parameters/ApiKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWebhookRequest'
+            example:
+              url: https://example.com/hooks/payments-v2
+              eventTypes: [payment.success]
+              active: true
+      responses:
+        '200':
+          description: The updated webhook
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSummaryResponse'
+        '400':
+          description: Validation failed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                title: Bad Request
+                status: 400
+                detail: "Validation failed"
+                instance: /webhooks/PAYMENTS
+                errors:
+                  - "active: must not be null"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '404':
+          description: No webhook with this code for the authenticated tenant (unknown, deleted, or another tenant's).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                title: Not Found
+                status: 404
+                detail: "Webhook 'PAYMENTS' not found"
+                instance: /webhooks/PAYMENTS
+    delete:
+      tags: [Webhooks]
+      summary: Delete a webhook endpoint
+      description: |
+        Soft delete: the webhook stops receiving events and disappears from the API, but its delivery
+        logs are kept. Retries already scheduled for it are moved to the dead-letter queue.
+        The code becomes free to reuse.
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+        - $ref: '#/components/parameters/ApiKeyHeader'
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '404':
+          description: No webhook with this code for the authenticated tenant (unknown, already deleted, or another tenant's).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                title: Not Found
+                status: 404
+                detail: "Webhook 'PAYMENTS' not found"
+                instance: /webhooks/PAYMENTS
+
+  /admin/tenants/{tenantCode}/rotate-key:
+    post:
+      tags: [Admin]
+      summary: Rotate a tenant's API key
+      description: |
+        For a tenant that lost its API key (the key is shown only once and only its hash is stored).
+        Creates a new key and invalidates the old one immediately; the new key is returned once.
+        Needs the platform admin key (`X-Admin-Key`, set with the `ADMIN_API_KEY` environment variable).
+        If no admin key is configured the admin API is disabled and every `/admin` request returns 403.
+      parameters:
+        - name: tenantCode
+          in: path
+          required: true
+          description: The tenant `code`.
+          schema:
+            type: string
+            example: ACME
+        - $ref: '#/components/parameters/AdminKeyHeader'
+      responses:
+        '200':
+          description: The tenant with its new API key (`apiKey`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantResponse'
+        '401':
+          description: Missing or invalid `X-Admin-Key`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                type: about:blank
+                title: Unauthorized
+                status: 401
+                detail: "Missing or invalid X-Admin-Key header"
+        '403':
+          description: The admin API is not enabled (no `ADMIN_API_KEY` configured).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                type: about:blank
+                title: Forbidden
+                status: 403
+                detail: "The admin API is not enabled (ADMIN_API_KEY is not set)"
+        '404':
+          description: No tenant has this code.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                title: Not Found
+                status: 404
+                detail: "Tenant 'ACME' not found"
+                instance: /admin/tenants/ACME/rotate-key
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /events:
+    post:
+      tags: [Events]
+      summary: Ingest an event
+      description: |
+        Queues the event for delivery to every active webhook of the tenant that is subscribed to
+        `eventType`. The event and its outbox row are saved in one transaction.
+        Repeating a request with the same `Idempotency-Key` returns the originally created event
+        instead of creating a new one.
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+        - $ref: '#/components/parameters/ApiKeyHeader'
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Optional. Unique per tenant. A repeated key returns the first event, even if the body is different.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngestEventRequest'
+            example:
+              eventType: payment.success
+              payload:
+                orderId: ord_123
+                amount: 500
+      responses:
+        '202':
+          description: Event accepted for delivery (or the original event, for a repeated Idempotency-Key)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventResponse'
+        '400':
+          description: Validation failed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                title: Bad Request
+                status: 400
+                detail: "Validation failed"
+                instance: /events
+                errors:
+                  - "payloadObject: payload must be a JSON object"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /events/{eventId}/logs:
+    get:
+      tags: [Delivery logs]
+      summary: Delivery attempts for an event
+      description: |
+        One row per delivery attempt, ordered by webhook config and then attempt number.
+        Rows are never updated: each attempt is a new row.
+      parameters:
+        - $ref: '#/components/parameters/TenantIdHeader'
+        - $ref: '#/components/parameters/ApiKeyHeader'
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Attempts (empty while nothing has been attempted yet)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeliveryLogResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '404':
+          description: The event does not exist or belongs to another tenant.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                title: Not Found
+                status: 404
+                detail: "Event not found"
+                instance: /events/3f2c9d1e-7a41-4c52-9b8e-1d6f0a5b7c33/logs
+
+  /actuator/health:
+    get:
+      tags: [Health]
+      summary: Application health
+      description: |
+        Spring Boot Actuator health. Component details are always included
+        (`management.endpoint.health.show-details=always`). Responds 503 with the same shape
+        when the overall status is not `UP`.
+      responses:
+        '200':
+          description: Application and its dependencies (database, Redis) are up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: At least one component is down. Same body shape, `status` is `DOWN`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+
+components:
+  parameters:
+    TenantIdHeader:
+      name: X-Tenant-ID
+      in: header
+      required: true
+      description: The tenant `code` chosen at registration. Must be the tenant that owns the API key.
+      schema:
+        type: string
+        pattern: '^[A-Z0-9_-]{3,64}$'
+        example: ACME
+    AdminKeyHeader:
+      name: X-Admin-Key
+      in: header
+      required: true
+      description: Platform admin key (the `ADMIN_API_KEY` environment variable of the service).
+      schema:
+        type: string
+        example: local-admin-key
+    ApiKeyHeader:
+      name: X-API-Key
+      in: header
+      required: true
+      description: API key returned once by `POST /tenants`.
+      schema:
+        type: string
+        example: whk_3fJ9...
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid `X-Tenant-ID` / `X-API-Key`
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            detail: "Missing or invalid X-Tenant-ID / X-API-Key header"
+    TooManyRequests:
+      description: Rate limit exceeded for the caller's IP address. Retry after the number of seconds in `Retry-After`.
+      headers:
+        Retry-After:
+          description: Seconds to wait before calling again.
+          schema:
+            type: integer
+            example: 3600
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            detail: "Rate limit exceeded, retry after the time given in the Retry-After header"
+
+  schemas:
+    CreateTenantRequest:
+      type: object
+      required: [name, code]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        code:
+          type: string
+          pattern: '^[A-Z0-9_-]{3,64}$'
+          description: Globally unique tenant identifier, sent as `X-Tenant-ID`. Uppercase letters, digits, `-` and `_`.
+          example: ACME
+
+    TenantResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        code:
+          type: string
+        apiKey:
+          type: string
+          description: Shown only once (at creation, or after a key rotation). Send as `X-API-Key`.
+          example: whk_3fJ9...
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateWebhookRequest:
+      type: object
+      required: [code, url, eventTypes]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z0-9_-]{3,64}$'
+          description: Caller-chosen identifier, unique per tenant, used in `/webhooks/{webhookCode}`. Uppercase letters, digits, `-` and `_`.
+          example: PAYMENTS
+        url:
+          type: string
+          pattern: '^https?://.*'
+          description: http(s) URL that receives the POST.
+        eventTypes:
+          type: array
+          minItems: 1
+          description: Event types to subscribe to. Duplicates are removed.
+          items:
+            type: string
+            minLength: 1
+
+    TenantInfoResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        code:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    UpdateWebhookRequest:
+      type: object
+      required: [url, eventTypes, active]
+      properties:
+        url:
+          type: string
+          pattern: '^https?://.*'
+        eventTypes:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            minLength: 1
+        active:
+          type: boolean
+
+    WebhookSummaryResponse:
+      type: object
+      description: A webhook as read back later. Unlike `WebhookResponse` it has no `secret`.
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: PAYMENTS
+        url:
+          type: string
+        eventTypes:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          description: Set to `createdAt` on creation; moves forward on every update and on delete.
+
+    WebhookResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          example: PAYMENTS
+        url:
+          type: string
+        eventTypes:
+          type: array
+          items:
+            type: string
+        secret:
+          type: string
+          description: HMAC signing secret, shown only at creation.
+          example: whsec_Qk2...
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          description: Set to `createdAt` on creation; moves forward on every update and on delete.
+
+    IngestEventRequest:
+      type: object
+      required: [eventType, payload]
+      properties:
+        eventType:
+          type: string
+          minLength: 1
+          maxLength: 255
+        payload:
+          type: object
+          description: Any JSON object; delivered to receivers unchanged.
+          additionalProperties: true
+
+    EventResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+        status:
+          type: string
+          description: |
+            `PENDING` until every matched webhook is finished, then `DELIVERED` (all succeeded),
+            `PARTIAL_FAILURE` (some succeeded, some dead-lettered) or `FAILED` (all dead-lettered).
+          enum: [PENDING, DELIVERED, PARTIAL_FAILURE, FAILED]
+        createdAt:
+          type: string
+          format: date-time
+
+    DeliveryLogResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Also sent to the receiver as `X-Webhook-Delivery-Id`.
+        webhookConfigId:
+          type: string
+          format: uuid
+        attemptNumber:
+          type: integer
+          minimum: 1
+          maximum: 4
+        status:
+          type: string
+          description: |
+            `SUCCESS` (2xx), `RETRY_SCHEDULED` (failed, will retry at `nextRetryAt`),
+            `DLQ` (failed on the last attempt, or the webhook was deleted or deactivated before a retry; sent to `webhook.dlq`).
+            `FAILED` is allowed by the database but never written.
+          enum: [SUCCESS, FAILED, RETRY_SCHEDULED, DLQ]
+        responseCode:
+          type: integer
+          nullable: true
+          description: HTTP status of the receiver; null for timeouts and connection errors.
+        errorMessage:
+          type: string
+          nullable: true
+        nextRetryAt:
+          type: string
+          format: date-time
+          nullable: true
+        deliveredAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    Health:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/HealthStatus'
+        groups:
+          type: array
+          items:
+            type: string
+          example: [liveness, readiness]
+        components:
+          type: object
+          properties:
+            db:
+              type: object
+              properties:
+                status:
+                  $ref: '#/components/schemas/HealthStatus'
+                details:
+                  type: object
+                  properties:
+                    database:
+                      type: string
+                      example: PostgreSQL
+                    validationQuery:
+                      type: string
+                      example: isValid()
+            diskSpace:
+              type: object
+              properties:
+                status:
+                  $ref: '#/components/schemas/HealthStatus'
+                details:
+                  type: object
+                  properties:
+                    total:
+                      type: integer
+                      format: int64
+                      description: Bytes.
+                    free:
+                      type: integer
+                      format: int64
+                      description: Bytes.
+                    threshold:
+                      type: integer
+                      format: int64
+                      description: Bytes.
+                    path:
+                      type: string
+                      example: /app/.
+                    exists:
+                      type: boolean
+            livenessState:
+              $ref: '#/components/schemas/HealthComponent'
+            ping:
+              $ref: '#/components/schemas/HealthComponent'
+            readinessState:
+              $ref: '#/components/schemas/HealthComponent'
+            redis:
+              type: object
+              properties:
+                status:
+                  $ref: '#/components/schemas/HealthStatus'
+                details:
+                  type: object
+                  properties:
+                    version:
+                      type: string
+                      example: 7.4.11
+            ssl:
+              type: object
+              properties:
+                status:
+                  $ref: '#/components/schemas/HealthStatus'
+                details:
+                  type: object
+                  properties:
+                    expiringChains:
+                      type: array
+                      items: {}
+                    invalidChains:
+                      type: array
+                      items: {}
+                    validChains:
+                      type: array
+                      items: {}
+
+    HealthStatus:
+      type: string
+      description: Standard Actuator statuses are `UP`, `DOWN`, `OUT_OF_SERVICE` and `UNKNOWN`; only `UP` has been observed here.
+      example: UP
+
+    HealthComponent:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/HealthStatus'
+
+    ErrorResponse:
+      type: object
+      description: RFC 9457 problem details, returned for every error. Validation failures (400) also list each problem in `errors`. Each response shows its own example; `type` is only present on the 401, 403 and 429 responses written by the filters.
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        errors:
+          type: array
+          description: Present on 400 validation failures.
+          items:
+            type: string
+
