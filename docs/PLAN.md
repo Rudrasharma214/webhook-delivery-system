@@ -120,7 +120,7 @@ webhook-delivery-system/
 
 - [X] HMAC-SHA256 signature (`X-Webhook-Signature` + timestamp) on each outgoing webhook request
 - [X] Idempotency key (`Idempotency-Key` + `(tenant_id, idempotency_key)` constraint + Redis check) to prevent duplicate ingestion/delivery
-- [ ] Architecture diagram in `README.md`
+- [X] Architecture diagram in the [high-level design](architecture-and-design/HLD.md)
 - [X] Postman collection (or `curl`/HTTP test suite) for all APIs
 
 ---
