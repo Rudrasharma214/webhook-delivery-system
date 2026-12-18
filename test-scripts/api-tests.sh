@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# End-to-end API tests for the tenant and webhook endpoints against a running stack.
+# End-to-end tests of every REST API (tenants, webhooks, events, delivery logs, admin, health) against a running stack.
 #
 #   POST   /tenants                 register tenant
 #   GET    /tenants                 get authenticated tenant
@@ -10,6 +10,9 @@
 #   PUT    /webhooks/{code}         update webhook
 #   DELETE /webhooks/{code}         delete webhook (soft)
 #   POST   /admin/tenants/{code}/rotate-key   admin: new API key for a tenant
+#   POST   /events                  ingest event (with and without Idempotency-Key)
+#   GET    /events/{id}/logs        delivery attempts of an event
+#   GET    /actuator/health         health
 #
 # 10 tenants are created per run (codes are suffixed with a run id, so the script can be re-run
 # without a database reset). Needs: bash, curl, python3. Optional: docker (soft-delete DB check).
@@ -23,12 +26,15 @@
 # Env:     BASE_URL (default http://localhost:8080), QUIET=1 (print failures only),
 #          ADMIN_KEY (default local-admin-key, must match the stack's ADMIN_API_KEY)
 # Exit:    0 if every check passed, 1 otherwise.
+# Also writes an HTML report to test-scripts/reports/<date>/ (REPORT_DIR changes the folder).
 
 set -u
+source "$(dirname "${BASH_SOURCE[0]}")/lib/report.sh"
 BASE_URL=${BASE_URL:-http://localhost:8080}
 RUN=$(date +%s | tail -c 6)
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+report_start api-tests "API tests: tenants, webhooks and admin"
+trap 'report_finish $?; rm -rf "$TMP"' EXIT
 
 PASS=0
 FAIL=0
@@ -43,6 +49,7 @@ declare -a CODE KEY TID
 req() { # METHOD PATH [curl args...]  ->  sets STATUS, BODY
   local method=$1 path=$2 out
   shift 2
+  report_request "$method" "$path" "$@"
   out=$(curl -s -m 20 -w $'\n%{http_code}' -X "$method" "$BASE_URL$path" "$@")
   STATUS=${out##*$'\n'}
   BODY=${out%$'\n'*}
@@ -56,8 +63,8 @@ tcall() {  # TENANT METHOD PATH [args]   (auth headers of tenant N)
   shift 3
   req "$m" "$p" -H "X-Tenant-ID: ${CODE[$i]}" -H "X-API-Key: ${KEY[$i]}" "$@"
 }
-jtcall() { # TENANT METHOD PATH JSON      (auth headers + JSON body)
-  tcall "$1" "$2" "$3" -H 'Content-Type: application/json' -d "$4"
+jtcall() { # TENANT METHOD PATH JSON [curl args]   (auth headers + JSON body)
+  tcall "$1" "$2" "$3" -H 'Content-Type: application/json' -d "$4" "${@:5}"
 }
 
 jx() { # python expression over the parsed BODY as `d`; prints the result
@@ -73,9 +80,9 @@ except Exception as e:
     print("ERR:" + type(e).__name__)' "$1"
 }
 
-section() { SECTION=$1; printf '\n\033[1m== %s\033[0m\n' "$1"; }
-ok()  { PASS=$((PASS + 1)); [ -z "${QUIET:-}" ] && printf '  \033[32m✓\033[0m %s\n' "$1"; return 0; }
-bad() { FAIL=$((FAIL + 1)); FAILED+=("[$SECTION] $1"); printf '  \033[31m✗\033[0m %s\n      %s\n' "$1" "$2"; }
+section() { SECTION=$1; report_event section "$1"; printf '\n\033[1m== %s\033[0m\n' "$1"; }
+ok()  { PASS=$((PASS + 1)); report_check pass "$1" ""; [ -z "${QUIET:-}" ] && printf '  \033[32m✓\033[0m %s\n' "$1"; return 0; }
+bad() { FAIL=$((FAIL + 1)); FAILED+=("[$SECTION] $1"); report_check fail "$1" "$2"; printf '  \033[31m✗\033[0m %s\n      %s\n' "$1" "$2"; }
 
 status_is() { # DESC EXPECTED_STATUS
   if [ "$STATUS" = "$2" ]; then ok "$1  [$2]"; else bad "$1" "expected HTTP $2, got $STATUS, body: ${BODY:0:220}"; fi
@@ -119,6 +126,7 @@ for i in $(seq 1 10); do
     "d['code']=='${CODE[$i]}' and d['name']=='Tenant $i' and d['apiKey'].startswith('whk_') and 'id' in d and 'createdAt' in d"
 done
 
+report_no_request
 distinct_keys=$(for i in $(seq 1 10); do echo "${KEY[$i]}"; done | sort -u | wc -l | tr -d ' ')
 equals "all 10 API keys are distinct" 10 "$distinct_keys"
 distinct_ids=$(for i in $(seq 1 10); do echo "${TID[$i]}"; done | sort -u | wc -l | tr -d ' ')
@@ -231,6 +239,7 @@ done
 jtcall 5 POST /webhooks '{"code":"ONLYFIVE","url":"https://t5.example.com/only","eventTypes":["x.y"]}'
 status_is "tenant 5 creates a third webhook ONLYFIVE (unique to tenant 5)" 201
 jx "d['secret']" >> "$TMP/secrets"
+report_no_request
 equals "all 19 signing secrets are distinct" 19 "$(sort -u "$TMP/secrets" | wc -l | tr -d ' ')"
 
 section "3b. POST /webhooks - failures"
@@ -428,6 +437,7 @@ jtcall 3 POST /webhooks '{"code":"PAYMENTS","url":"https://t3.example.com/third"
 status_is "reuse the code a second time" 201
 
 if command -v docker >/dev/null 2>&1 && docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^webhook-postgres$'; then
+  report_no_request
   rows=$(docker exec webhook-postgres psql -U webhook -d webhook_delivery -t -A \
     -c "select count(*) || '/' || count(deleted_at) from webhook_configs where tenant_id='${TID[3]}' and code='PAYMENTS'")
   equals "DB: tenant 3 has 3 PAYMENTS rows, 2 of them soft-deleted (history kept)" "3/2" "$rows"
@@ -447,6 +457,7 @@ for n in $(seq 1 10); do
 done
 wait
 created=$(cat "$TMP"/t* | grep -c '^201$'); conflicts=$(cat "$TMP"/t* | grep -c '^409$')
+report_context POST /tenants "10 calls at once" "{\"name\":\"Race n\",\"code\":\"RACE$RUN\"}" "$created x 201, $conflicts x 409" ""
 equals "tenants: exactly one 201" 1 "$created"
 equals "tenants: the other nine are 409 (no 500s)" 9 "$conflicts"
 rm -f "$TMP"/t*
@@ -458,6 +469,7 @@ for n in $(seq 1 10); do
 done
 wait
 created=$(cat "$TMP"/w* | grep -c '^201$'); conflicts=$(cat "$TMP"/w* | grep -c '^409$')
+report_context POST /webhooks "${CODE[6]} (10 calls at once)" '{"code":"RACEHOOK","url":"https://race.example.com","eventTypes":["a.b"]}' "$created x 201, $conflicts x 409" ""
 equals "webhooks: exactly one 201" 1 "$created"
 equals "webhooks: the other nine are 409 (no 500s)" 9 "$conflicts"
 tcall 6 GET /webhooks
@@ -469,6 +481,7 @@ for n in $(seq 1 10); do
     -d '{"code":"PARALLEL","url":"https://parallel.example.com","eventTypes":["a.b"]}' > "$TMP/p$n" &
 done
 wait
+report_context POST /webhooks "tenants 1 to 10 (one call each)" '{"code":"PARALLEL","url":"https://parallel.example.com","eventTypes":["a.b"]}' "$(cat "$TMP"/p* | grep -c '^201$') x 201" ""
 equals "10 tenants create the SAME code in parallel: all ten succeed (per-tenant uniqueness)" 10 "$(cat "$TMP"/p* | grep -c '^201$')"
 
 # ---------------------------------------------------------------------------------- 9. CORS
@@ -476,12 +489,15 @@ equals "10 tenants create the SAME code in parallel: all ten succeed (per-tenant
 section "9. CORS (all endpoints)"
 pre=$(curl -s -i -X OPTIONS "$BASE_URL/webhooks" -H 'Origin: https://editor.swagger.io' \
   -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: x-api-key,x-tenant-id,content-type')
+report_context OPTIONS /webhooks "" "Origin: https://editor.swagger.io, Access-Control-Request-Method: POST" "$(echo "$pre" | head -1 | awk '{print $2}')" "$(echo "$pre" | grep -i '^access-control' | tr -d '\r' | tr '\n' ';')"
 echo "$pre" | head -1 | grep -q ' 200' && ok "preflight from editor.swagger.io is accepted (no API key needed)" || bad "preflight accepted" "$(echo "$pre" | head -1)"
 echo "$pre" | grep -qi '^access-control-allow-origin: https://editor.swagger.io' && ok "allow-origin header echoes the origin" || bad "allow-origin header" "$pre"
 echo "$pre" | grep -i '^access-control-allow-headers' | grep -qi 'x-api-key' && ok "allow-headers includes x-api-key" || bad "allow-headers includes x-api-key" "$pre"
 evil=$(curl -s -i -X OPTIONS "$BASE_URL/webhooks" -H 'Origin: https://evil.example.com' -H 'Access-Control-Request-Method: POST')
+report_context OPTIONS /webhooks "" "Origin: https://evil.example.com, Access-Control-Request-Method: POST" "$(echo "$evil" | head -1 | awk '{print $2}')" "$(echo "$evil" | tail -1 | tr -d '\r')"
 echo "$evil" | head -1 | grep -q ' 403' && ok "preflight from a non-allowed origin is rejected (403)" || bad "evil origin rejected" "$(echo "$evil" | head -1)"
 unauth=$(curl -s -i "$BASE_URL/tenants" -H 'Origin: https://editor.swagger.io')
+report_context GET /tenants "" "Origin: https://editor.swagger.io (no API key)" "$(echo "$unauth" | head -1 | awk '{print $2}')" "$(echo "$unauth" | grep -i '^access-control' | tr -d '\r' | tr '\n' ';')"
 echo "$unauth" | head -1 | grep -q ' 401' && ok "request without credentials still answers 401" || bad "401 with Origin" "$(echo "$unauth" | head -1)"
 echo "$unauth" | grep -qi '^access-control-allow-origin: https://editor.swagger.io' && ok "the 401 carries CORS headers (browser can read it)" || bad "401 carries CORS headers" "$unauth"
 
@@ -536,6 +552,193 @@ tcall 7 GET /tenants
 status_is "failed admin attempts did not rotate the key" 200
 acall GET "/admin/tenants/${CODE[7]}/rotate-key"
 status_is "GET on the rotate endpoint is not allowed" 405
+
+# ---------------------------------------------------------------------------------- 11. POST /events
+
+section "11. POST /events - ingest an event (an event type nobody subscribes to, so nothing is delivered)"
+declare -a EVT
+for i in $(seq 1 10); do
+  jtcall "$i" POST /events "{\"eventType\":\"api.noop\",\"payload\":{\"n\":$i}}"
+  status_is "tenant $i ingests an event" 202
+  EVT[$i]=$(jx "d['id']")
+  json_is "tenant $i event: id, type echoed, status PENDING, createdAt present" \
+    "len(d['id'])==36 and d['eventType']=='api.noop' and d['status']=='PENDING' and 'createdAt' in d"
+done
+report_no_request
+equals "all 10 event ids are distinct" 10 "$(printf '%s\n' "${EVT[@]:1}" | sort -u | wc -l | tr -d ' ')"
+
+jtcall 1 POST /events '{"eventType":"api.noop","payload":{"a":{"b":[1,2,{"c":null}]},"text":"héllo ✓","flag":true}}'
+status_is "a nested payload with unicode, arrays and null is accepted" 202
+jtcall 1 POST /events '{"eventType":"api.noop","payload":{}}'
+status_is "an empty payload object is accepted" 202
+LONG_TYPE=$(python3 -c "print('e'*255)")
+jtcall 1 POST /events "{\"eventType\":\"$LONG_TYPE\",\"payload\":{}}"
+status_is "255-character event type is accepted (boundary)" 202
+BIG_TEXT=$(python3 -c "print('x'*50000)")
+jtcall 1 POST /events "{\"eventType\":\"api.noop\",\"payload\":{\"big\":\"$BIG_TEXT\"}}"
+status_is "a 50 KB payload is accepted" 202
+
+# ---------------------------------------------------------------------------------- 11b. POST /events failures
+
+section "11b. POST /events - failures"
+jtcall 1 POST /events '{"payload":{}}'
+status_is "missing eventType" 400
+json_is "400 lists the eventType field" "d['detail']=='Validation failed' and any(e.startswith('eventType') for e in d['errors'])"
+jtcall 1 POST /events '{"eventType":"","payload":{}}'
+status_is "empty eventType" 400
+jtcall 1 POST /events '{"eventType":"   ","payload":{}}'
+status_is "blank eventType" 400
+jtcall 1 POST /events "{\"eventType\":\"$(python3 -c "print('e'*256)")\",\"payload\":{}}"
+status_is "256-character event type" 400
+jtcall 1 POST /events '{"eventType":{"a":1},"payload":{}}'
+status_is "eventType as an object" 400
+jtcall 1 POST /events '{"eventType":["a"],"payload":{}}'
+status_is "eventType as an array" 400
+jtcall 1 POST /events '{"eventType":"api.noop"}'
+status_is "missing payload" 400
+json_is "400 says the payload must be a JSON object" "any('payload must be a JSON object' in e for e in d['errors'])"
+for bad_payload in '"text"' '42' '[1,2]' 'null' 'true'; do
+  jtcall 1 POST /events "{\"eventType\":\"api.noop\",\"payload\":$bad_payload}"
+  status_is "payload $bad_payload is not an object" 400
+done
+jtcall 1 POST /events '{}'
+status_is "empty object" 400
+json_is "400 lists both fields" "len(d['errors'])>=2"
+jtcall 1 POST /events '{"eventType":"api.noop","payload":'
+status_is "malformed JSON" 400
+jtcall 1 POST /events ''
+status_is "no body" 400
+tcall 1 POST /events -d 'eventType=api.noop'
+status_is "form-encoded body" 415
+req POST /events -H 'Content-Type: application/json' -d '{"eventType":"api.noop","payload":{}}'
+unauthorized "ingest without headers"
+req POST /events -H "X-Tenant-ID: ${CODE[1]}" -H "X-API-Key: ${KEY[2]}" -H 'Content-Type: application/json' -d '{"eventType":"api.noop","payload":{}}'
+unauthorized "ingest with another tenant's key"
+tcall 1 GET /events
+status_is "GET /events is not allowed" 405
+tcall 1 PUT /events
+status_is "PUT /events is not allowed" 405
+tcall 1 DELETE /events
+status_is "DELETE /events is not allowed" 405
+jtcall 1 POST /events '{"eventType":"api.noop","payload":{}}' -H "Idempotency-Key: $(python3 -c "print('k'*256)")"
+status_is "a 256-character Idempotency-Key" 400
+
+# ---------------------------------------------------------------------------------- 12. idempotency
+
+section "12. POST /events - Idempotency-Key"
+IDEM="idem-$RUN-a"
+jtcall 1 POST /events '{"eventType":"api.noop","payload":{"v":1}}' -H "Idempotency-Key: $IDEM"
+status_is "first request with a key" 202
+FIRST_ID=$(jx "d['id']")
+jtcall 1 POST /events '{"eventType":"api.noop","payload":{"v":1}}' -H "Idempotency-Key: $IDEM"
+status_is "same key again" 202
+equals "same key returns the ORIGINAL event (same id)" "$FIRST_ID" "$(jx "d['id']")"
+jtcall 1 POST /events '{"eventType":"api.other","payload":{"v":2}}' -H "Idempotency-Key: $IDEM"
+status_is "same key with a different body" 202
+equals "a reused key returns the first event even when the body differs" "$FIRST_ID" "$(jx "d['id']")"
+json_is "...and it is still the first event's type" "d['eventType']=='api.noop'"
+jtcall 1 POST /events '{"eventType":"api.noop","payload":{"v":1}}' -H "Idempotency-Key: idem-$RUN-b"
+status_is "a different key" 202
+[ "$(jx "d['id']")" != "$FIRST_ID" ] && ok "a different key creates a new event" || bad "a different key creates a new event" "got the same id as the first key"
+jtcall 1 POST /events '{"eventType":"api.noop","payload":{"v":1}}'
+NOKEY_A=$(jx "d['id']")
+jtcall 1 POST /events '{"eventType":"api.noop","payload":{"v":1}}'
+[ "$(jx "d['id']")" != "$NOKEY_A" ] && ok "without a key two identical requests create two events" || bad "without a key two identical requests create two events" "got the same id twice"
+jtcall 2 POST /events '{"eventType":"api.noop","payload":{"v":1}}' -H "Idempotency-Key: $IDEM"
+status_is "tenant 2 uses the same key text" 202
+[ "$(jx "d['id']")" != "$FIRST_ID" ] && ok "ISOLATION: keys are per tenant, tenant 2 gets its own event" || bad "ISOLATION: keys are per tenant, tenant 2 gets its own event" "tenant 2 received tenant 1's event"
+LONG_KEY=$(python3 -c "print('k'*255)")
+jtcall 1 POST /events '{"eventType":"api.noop","payload":{}}' -H "Idempotency-Key: $LONG_KEY"
+status_is "255-character Idempotency-Key is accepted (boundary)" 202
+LONG_ID=$(jx "d['id']")
+jtcall 1 POST /events '{"eventType":"api.noop","payload":{}}' -H "Idempotency-Key: $LONG_KEY"
+equals "...and is remembered" "$LONG_ID" "$(jx "d['id']")"
+jtcall 1 POST /events '{"eventType":"api.noop","payload":{}}' -H "Idempotency-Key: order/42:retry #1"
+status_is "a key with slashes, colons and spaces" 202
+
+RACE_KEY="idem-$RUN-race"
+for n in $(seq 1 10); do
+  curl -s -w '\n%{http_code}\n' -X POST "$BASE_URL/events" -H 'Content-Type: application/json' -H "Idempotency-Key: $RACE_KEY" \
+    -H "X-Tenant-ID: ${CODE[3]}" -H "X-API-Key: ${KEY[3]}" -d '{"eventType":"api.noop","payload":{"race":true}}' > "$TMP/i$n" &
+done
+wait
+race_result=$(cat "$TMP"/i* | python3 -c '
+import sys, json
+ids, codes = set(), []
+for line in sys.stdin:
+    line = line.strip()
+    if line.startswith("{"):
+        ids.add(json.loads(line)["id"])
+    elif line.isdigit():
+        codes.append(line)
+print(len(ids), codes.count("202"))')
+report_context POST /events "${CODE[3]} (10 calls at once)" '{"eventType":"api.noop","payload":{"race":true}}' "${race_result#* } x 202" "${race_result%% *} distinct event id"
+REPORT_REQ_HEADERS="Idempotency-Key: $RACE_KEY; "
+equals "10 simultaneous requests with one key: one event id, ten 202 answers (no 500s)" "1 10" "$race_result"
+rm -f "$TMP"/i*
+
+# ---------------------------------------------------------------------------------- 13. GET /events/{id}/logs
+
+section "13. GET /events/{eventId}/logs - delivery attempts"
+tcall 1 GET "/events/${EVT[1]}/logs"
+status_is "an event nobody subscribed to can still be looked up" 200
+json_is "...and no attempts yet (empty array)" "d==[]"
+
+wait_for_logs() { # TENANT EVENT_ID  -> waits up to 30 s for the first delivery attempt
+  local n
+  for n in $(seq 1 30); do
+    tcall "$1" GET "/events/$2/logs"
+    [ "$(jx 'len(d)>0')" = "True" ] && return 0
+    sleep 1
+  done
+  return 1
+}
+jtcall 9 POST /webhooks '{"code":"LOGHOOK","url":"http://localhost:1/hook","eventTypes":["api.logs"]}'
+status_is "tenant 9 creates a webhook whose URL always refuses the connection" 201
+LOGHOOK_ID=$(jx "d['id']")
+jtcall 9 POST /events '{"eventType":"api.logs","payload":{"for":"logs"}}'
+status_is "tenant 9 ingests an event for it" 202
+LOG_EVENT=$(jx "d['id']")
+if wait_for_logs 9 "$LOG_EVENT"; then
+  status_is "the log request answers" 200
+  json_is "first attempt: number 1, RETRY_SCHEDULED, for that webhook" \
+    "d[0]['attemptNumber']==1 and d[0]['status']=='RETRY_SCHEDULED' and d[0]['webhookConfigId']=='$LOGHOOK_ID'"
+  json_is "the attempt has an id and a created time" "len(d[0]['id'])==36 and d[0]['createdAt'] is not None"
+  json_is "no HTTP code (the connection was refused) and an error message" "d[0]['responseCode'] is None and 'ConnectException' in d[0]['errorMessage']"
+  json_is "next retry is scheduled, nothing was delivered" "d[0]['nextRetryAt'] is not None and d[0]['deliveredAt'] is None"
+else
+  bad "a delivery attempt appears in the log within 30 s" "no log row for event $LOG_EVENT"
+fi
+tcall 2 GET "/events/$LOG_EVENT/logs"
+status_is "ISOLATION: tenant 2 cannot read tenant 9's event" 404
+json_is "404 says the event was not found" "d['detail']=='Event not found'"
+tcall 9 GET "/events/${EVT[1]}/logs"
+status_is "ISOLATION: tenant 9 cannot read tenant 1's event" 404
+tcall 1 GET /events/00000000-0000-0000-0000-000000000000/logs
+status_is "unknown event id" 404
+tcall 1 GET /events/not-a-uuid/logs
+status_is "malformed event id" 400
+req GET "/events/${EVT[1]}/logs"
+unauthorized "logs without headers"
+req GET "/events/${EVT[1]}/logs" -H "X-Tenant-ID: ${CODE[1]}" -H "X-API-Key: ${KEY[2]}"
+unauthorized "logs with another tenant's key"
+tcall 1 POST "/events/${EVT[1]}/logs" -d '{}'
+status_is "POST on the logs is not allowed" 405
+tcall 1 DELETE "/events/${EVT[1]}/logs"
+status_is "DELETE on the logs is not allowed" 405
+tcall 9 DELETE /webhooks/LOGHOOK
+status_is "cleanup: the test webhook is deleted, so its retry chain ends" 204
+
+# ---------------------------------------------------------------------------------- 14. health and routing
+
+section "14. Health check and unknown routes"
+req GET /actuator/health
+status_is "health endpoint needs no key" 200
+json_is "database and Redis are both UP" "d['status']=='UP' and d['components']['db']['status']=='UP' and d['components']['redis']['status']=='UP'"
+tcall 1 GET /no-such-endpoint
+status_is "an unknown path with valid credentials" 404
+req GET /no-such-endpoint
+unauthorized "an unknown path without credentials is 401, not 404"
 
 # ---------------------------------------------------------------------------------- summary
 

@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rate limit test: per-IP blocks</title>
+<style>
+  :root { --good:#166534; --good-bg:#dcfce7; --bad:#991b1b; --bad-bg:#fee2e2; --warn:#854d0e; --warn-bg:#fef3c7;
+          --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --bg:#f1f5f9; --head:#f8fafc; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:1500px; margin:0 auto; padding:32px 20px 64px; }
+  header { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:28px; }
+  .badge { padding:5px 16px; border-radius:999px; font-weight:800; font-size:14px; letter-spacing:.05em; }
+  .badge.good { background:var(--good-bg); color:var(--good); } .badge.bad { background:var(--bad-bg); color:var(--bad); }
+  .badge.warn { background:var(--warn-bg); color:var(--warn); }
+  .sub { color:var(--muted); margin:6px 0 22px; }
+  .cards { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:24px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px 22px; min-width:140px; }
+  .card .big { font-size:28px; font-weight:800; } .card .label { color:var(--muted); font-size:13px; }
+  .card.good .big { color:var(--good); } .card.bad .big { color:var(--bad); }
+  table.meta { border-collapse:collapse; margin:0 0 24px; }
+  table.meta th { text-align:left; color:var(--muted); font-weight:500; padding:2px 18px 2px 0; }
+  .block { background:#fff; border:1px solid var(--line); border-radius:10px; margin-bottom:20px; overflow:hidden; }
+  .block > h2 { margin:0; padding:14px 18px; font-size:18px; display:flex; justify-content:space-between; gap:12px; border-bottom:1px solid var(--line); }
+  .block.failures { border-color:#fca5a5; } .block.failures > h2 { background:var(--bad-bg); color:var(--bad); }
+  .pills { display:flex; gap:6px; }
+  table.grid { width:100%; border-collapse:collapse; }
+  table.grid th { text-align:left; background:var(--head); color:var(--muted); font-size:12.5px; font-weight:700; text-transform:uppercase;
+                   letter-spacing:.04em; padding:9px 18px; border-bottom:1px solid var(--line); }
+  table.grid td { padding:9px 18px; border-bottom:1px solid var(--line); vertical-align:top; }
+  table.grid tbody tr:last-child td { border-bottom:0; }
+  table.grid tbody tr:nth-child(even) { background:#fcfdff; }
+  table.grid tbody tr:hover { background:#f1f5f9; }
+  table.grid tr.fail td { background:var(--bad-bg); }
+  table.grid tr.total td { font-weight:700; background:var(--head); }
+  table.grid tr.note td { color:var(--muted); font-style:italic; }
+  .num { width:70px; text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; }
+  td.num { color:var(--ink); } table.checks td.num { color:var(--muted); }
+  .http { width:130px; font-variant-numeric:tabular-nums; } .res { width:110px; }
+  .detail { font:12.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; color:#7f1d1d; margin-top:3px; word-break:break-word; }
+  td.detail { margin:0; }
+  .tag { display:inline-block; padding:2px 10px; border-radius:999px; font-size:12.5px; font-weight:800; letter-spacing:.03em; }
+  .tag.good { background:var(--good-bg); color:var(--good); } .tag.bad { background:var(--bad-bg); color:var(--bad); }
+  .tag.info { background:var(--line); color:var(--muted); }
+  .c-ok { color:var(--good); font-weight:700; } .c-bad { color:var(--bad); font-weight:800; }
+  table.grid th.num { text-align:right; }
+  table.wide.failwide th:nth-child(2) { width:11%; } table.wide.failwide th:nth-child(3) { width:13%; } table.wide.failwide th:nth-child(4) { width:8%; }
+  table.wide.failwide th:nth-child(5) { width:9%; } table.wide.failwide th:nth-child(6), table.wide.failwide th:nth-child(7) { width:16%; }
+  table.wide.failwide th.http { width:6%; } table.wide.failwide th:nth-child(9) { width:auto; }
+  table.wide { table-layout:fixed; }
+  table.wide th, table.wide td { padding:8px 10px; }
+  table.wide th.num, table.wide td.num { width:46px; }
+  table.wide th:nth-child(2) { width:17%; } table.wide th:nth-child(3) { width:9%; } table.wide th:nth-child(4) { width:12%; }
+  table.wide th:nth-child(5), table.wide th:nth-child(6) { width:20%; } table.wide th.http { width:7%; } table.wide th.res { width:7%; }
+  td.what { word-break:break-word; } td.tenant { font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace; word-break:break-all; }
+  td.api .path { font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace; word-break:break-all; margin-top:3px; }
+  .method { display:inline-block; padding:1px 8px; border-radius:6px; font-size:12px; font-weight:800; color:#fff; background:#64748b; }
+  .m-get { background:#2563eb; } .m-post { background:#16a34a; } .m-put { background:#d97706; }
+  .m-delete { background:#dc2626; } .m-patch { background:#7c3aed; } .m-options { background:#475569; }
+  pre.json { margin:0; max-height:170px; overflow:auto; background:#f8fafc; border:1px solid var(--line); border-radius:6px;
+             padding:6px 8px; font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; word-break:break-word; }
+  .hdr { font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace; color:#475569; margin-bottom:3px; word-break:break-all; }
+  .none { color:#94a3b8; }
+  a { color:#1d4ed8; text-decoration:none; } a:hover { text-decoration:underline; }
+</style>
+</head>
+<body>
+<main>
+<header><h1>Rate limit test: per-IP blocks</h1><span class="badge good">PASSED</span></header>
+<p class="sub">Generated on 18 December 2026 at 10:58 AM</p>
+<div class="cards"><div class="card"><div class="big">26</div><div class="label">Checks</div></div><div class="card good"><div class="big">26</div><div class="label">Passed</div></div><div class="card "><div class="big">0</div><div class="label">Failed</div></div><div class="card"><div class="big">14 s</div><div class="label">Run time</div></div></div>
+<table class="meta"><tr><th>Block time (s)</th><td>10</td></tr></table>
+
+<section class="block"><h2><span>Summary by section</span></h2><table class="grid"><thead><tr><th>Section</th><th class="num">Checks</th><th class="num">Passed</th><th class="num">Failed</th><th class="res">Result</th></tr></thead><tbody><tr><td><a href="#sec-0">Failed logins: 11 wrong keys, then the IP is blocked</a></td><td class="num">13</td><td class="num">13</td><td class="num">0</td><td class="res"><span class="tag good">PASS</span></td></tr><tr><td><a href="#sec-1">Failed admin keys: 6 wrong keys, then /admin is blocked</a></td><td class="num">6</td><td class="num">6</td><td class="num">0</td><td class="res"><span class="tag good">PASS</span></td></tr><tr><td><a href="#sec-2">POST /tenants: 5 per hour per IP</a></td><td class="num">6</td><td class="num">6</td><td class="num">0</td><td class="res"><span class="tag good">PASS</span></td></tr><tr><td><a href="#sec-3">Blocks expire after 10s</a></td><td class="num">1</td><td class="num">1</td><td class="num">0</td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="total"><td>Total</td><td class="num">26</td><td class="num">26</td><td class="num">0</td><td class="res"><span class="tag good">PASS</span></td></tr></tbody></table></section>
+<section class="block" id="sec-0"><h2><span>Failed logins: 11 wrong keys, then the IP is blocked</span><span class="pills"><span class="tag good">13 passed</span></span></h2><table class="grid checks wide"><thead><tr><th class="num">No.</th><th>Check</th><th>Tenant ID</th><th>API</th><th>Request data</th><th>Response data</th><th class="http">HTTP status</th><th class="res">Result</th></tr></thead><tbody><tr class="pass"><td class="num">1</td><td class="what">wrong key #1 is 401</td><td class="tenant">NOBODY</td><td class="api"><span class="method m-get">GET</span><div class="path">/webhooks</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Tenant-ID / X-API-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">2</td><td class="what">wrong key #2 is 401</td><td class="tenant">NOBODY</td><td class="api"><span class="method m-get">GET</span><div class="path">/webhooks</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Tenant-ID / X-API-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">3</td><td class="what">wrong key #3 is 401</td><td class="tenant">NOBODY</td><td class="api"><span class="method m-get">GET</span><div class="path">/webhooks</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Tenant-ID / X-API-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">4</td><td class="what">wrong key #4 is 401</td><td class="tenant">NOBODY</td><td class="api"><span class="method m-get">GET</span><div class="path">/webhooks</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Tenant-ID / X-API-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">5</td><td class="what">wrong key #5 is 401</td><td class="tenant">NOBODY</td><td class="api"><span class="method m-get">GET</span><div class="path">/webhooks</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Tenant-ID / X-API-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">6</td><td class="what">wrong key #6 is 401</td><td class="tenant">NOBODY</td><td class="api"><span class="method m-get">GET</span><div class="path">/webhooks</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Tenant-ID / X-API-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">7</td><td class="what">wrong key #7 is 401</td><td class="tenant">NOBODY</td><td class="api"><span class="method m-get">GET</span><div class="path">/webhooks</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Tenant-ID / X-API-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">8</td><td class="what">wrong key #8 is 401</td><td class="tenant">NOBODY</td><td class="api"><span class="method m-get">GET</span><div class="path">/webhooks</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Tenant-ID / X-API-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">9</td><td class="what">wrong key #9 is 401</td><td class="tenant">NOBODY</td><td class="api"><span class="method m-get">GET</span><div class="path">/webhooks</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Tenant-ID / X-API-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">10</td><td class="what">wrong key #10 is 401</td><td class="tenant">NOBODY</td><td class="api"><span class="method m-get">GET</span><div class="path">/webhooks</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Tenant-ID / X-API-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">11</td><td class="what">12th request is 429</td><td class="tenant">NOBODY</td><td class="api"><span class="method m-get">GET</span><div class="path">/webhooks</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Too Many Requests&quot;,
+  &quot;status&quot;: 429,
+  &quot;detail&quot;: &quot;Rate limit exceeded, retry after the time given in the Retry-After header&quot;
+}</pre></td><td class="http"><strong>429</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">12</td><td class="what">429 carries Retry-After</td><td class="tenant"><span class="none">&mdash;</span></td><td class="api"><span class="method m-get">GET</span><div class="path">/webhooks</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">Retry-After: 9 seconds</pre></td><td class="http"><strong>429</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">13</td><td class="what">health check is never limited</td><td class="tenant"><span class="none">&mdash;</span></td><td class="api"><span class="method m-get">GET</span><div class="path">/actuator/health</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;components&quot;: {
+    &quot;db&quot;: {
+      &quot;details&quot;: {
+        &quot;database&quot;: &quot;PostgreSQL&quot;,
+        &quot;validationQuery&quot;: &quot;isValid()&quot;
+      },
+      &quot;status&quot;: &quot;UP&quot;
+    },
+    &quot;diskSpace&quot;: {
+      &quot;details&quot;: {
+        &quot;total&quot;: 240120725504,
+        &quot;free&quot;: 190334418944,
+        &quot;threshold&quot;: 10485760,
+        &quot;path&quot;: &quot;/app/.&quot;,
+        &quot;exists&quot;: true
+      },
+      &quot;status&quot;: &quot;UP&quot;
+    },
+    &quot;livenessState&quot;: {
+      &quot;status&quot;: &quot;UP&quot;
+    },
+    &quot;ping&quot;: {
+      &quot;status&quot;: &quot;UP&quot;
+    },
+    &quot;readinessState&quot;: {
+      &quot;status&quot;: &quot;UP&quot;
+    },
+    &quot;redis&quot;: {
+      &quot;details&quot;: {
+        &quot;version&quot;: &quot;7.4.11&quot;
+      },
+      &quot;status&quot;: &quot;UP&quot;
+    },
+    &quot;ssl&quot;: {
+      &quot;details&quot;: {
+        &quot;expiringChains&quot;: [],
+        &quot;invalidChains&quot;: [],
+        &quot;validChains&quot;: []
+      },
+      &quot;status&quot;: &quot;UP&quot;
+    }
+  },
+  &quot;groups&quot;: [
+    &quot;liveness&quot;,
+    &quot;readiness&quot;
+  ],
+  &quot;status&quot;: &quot;UP&quot;
+}</pre></td><td class="http"><strong>200</strong></td><td class="res"><span class="tag good">PASS</span></td></tr></tbody></table></section><section class="block" id="sec-1"><h2><span>Failed admin keys: 6 wrong keys, then /admin is blocked</span><span class="pills"><span class="tag good">6 passed</span></span></h2><table class="grid checks wide"><thead><tr><th class="num">No.</th><th>Check</th><th>Tenant ID</th><th>API</th><th>Request data</th><th>Response data</th><th class="http">HTTP status</th><th class="res">Result</th></tr></thead><tbody><tr class="pass"><td class="num">1</td><td class="what">wrong admin key #1 is 401</td><td class="tenant">admin</td><td class="api"><span class="method m-post">POST</span><div class="path">/admin/tenants/NOBODY/rotate-key</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Admin-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">2</td><td class="what">wrong admin key #2 is 401</td><td class="tenant">admin</td><td class="api"><span class="method m-post">POST</span><div class="path">/admin/tenants/NOBODY/rotate-key</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Admin-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">3</td><td class="what">wrong admin key #3 is 401</td><td class="tenant">admin</td><td class="api"><span class="method m-post">POST</span><div class="path">/admin/tenants/NOBODY/rotate-key</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Admin-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">4</td><td class="what">wrong admin key #4 is 401</td><td class="tenant">admin</td><td class="api"><span class="method m-post">POST</span><div class="path">/admin/tenants/NOBODY/rotate-key</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Admin-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">5</td><td class="what">wrong admin key #5 is 401</td><td class="tenant">admin</td><td class="api"><span class="method m-post">POST</span><div class="path">/admin/tenants/NOBODY/rotate-key</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Admin-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">6</td><td class="what">next admin call is 429</td><td class="tenant">admin</td><td class="api"><span class="method m-post">POST</span><div class="path">/admin/tenants/NOBODY/rotate-key</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Too Many Requests&quot;,
+  &quot;status&quot;: 429,
+  &quot;detail&quot;: &quot;Rate limit exceeded, retry after the time given in the Retry-After header&quot;
+}</pre></td><td class="http"><strong>429</strong></td><td class="res"><span class="tag good">PASS</span></td></tr></tbody></table></section><section class="block" id="sec-2"><h2><span>POST /tenants: 5 per hour per IP</span><span class="pills"><span class="tag good">6 passed</span></span></h2><table class="grid checks wide"><thead><tr><th class="num">No.</th><th>Check</th><th>Tenant ID</th><th>API</th><th>Request data</th><th>Response data</th><th class="http">HTTP status</th><th class="res">Result</th></tr></thead><tbody><tr class="pass"><td class="num">1</td><td class="what">registration #1 is 201</td><td class="tenant"><span class="none">&mdash;</span></td><td class="api"><span class="method m-post">POST</span><div class="path">/tenants</div></td><td><pre class="json">{
+  &quot;name&quot;: &quot;RL 1&quot;,
+  &quot;code&quot;: &quot;RL71721X1&quot;
+}</pre></td><td><pre class="json">{
+  &quot;id&quot;: &quot;abe05dfb-d654-47a8-9532-2a1c63a7dc00&quot;,
+  &quot;name&quot;: &quot;RL 1&quot;,
+  &quot;code&quot;: &quot;RL71721X1&quot;,
+  &quot;apiKey&quot;: &quot;whk_p3We... (hidden)&quot;,
+  &quot;createdAt&quot;: &quot;2026-12-18T05:28:43.046840712Z&quot;
+}</pre></td><td class="http"><strong>201</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">2</td><td class="what">registration #2 is 201</td><td class="tenant"><span class="none">&mdash;</span></td><td class="api"><span class="method m-post">POST</span><div class="path">/tenants</div></td><td><pre class="json">{
+  &quot;name&quot;: &quot;RL 2&quot;,
+  &quot;code&quot;: &quot;RL71721X2&quot;
+}</pre></td><td><pre class="json">{
+  &quot;id&quot;: &quot;3458a2fb-6b9d-43e2-a3a9-4b23f41c6e00&quot;,
+  &quot;name&quot;: &quot;RL 2&quot;,
+  &quot;code&quot;: &quot;RL71721X2&quot;,
+  &quot;apiKey&quot;: &quot;whk_9GFM... (hidden)&quot;,
+  &quot;createdAt&quot;: &quot;2026-12-18T05:28:43.139694045Z&quot;
+}</pre></td><td class="http"><strong>201</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">3</td><td class="what">registration #3 is 201</td><td class="tenant"><span class="none">&mdash;</span></td><td class="api"><span class="method m-post">POST</span><div class="path">/tenants</div></td><td><pre class="json">{
+  &quot;name&quot;: &quot;RL 3&quot;,
+  &quot;code&quot;: &quot;RL71721X3&quot;
+}</pre></td><td><pre class="json">{
+  &quot;id&quot;: &quot;1d307ba5-393b-403c-bbb8-1fe0113a4334&quot;,
+  &quot;name&quot;: &quot;RL 3&quot;,
+  &quot;code&quot;: &quot;RL71721X3&quot;,
+  &quot;apiKey&quot;: &quot;whk_tfRG... (hidden)&quot;,
+  &quot;createdAt&quot;: &quot;2026-12-18T05:28:43.187402879Z&quot;
+}</pre></td><td class="http"><strong>201</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">4</td><td class="what">registration #4 is 201</td><td class="tenant"><span class="none">&mdash;</span></td><td class="api"><span class="method m-post">POST</span><div class="path">/tenants</div></td><td><pre class="json">{
+  &quot;name&quot;: &quot;RL 4&quot;,
+  &quot;code&quot;: &quot;RL71721X4&quot;
+}</pre></td><td><pre class="json">{
+  &quot;id&quot;: &quot;c2172fb0-8383-4add-9747-9462fbe386d2&quot;,
+  &quot;name&quot;: &quot;RL 4&quot;,
+  &quot;code&quot;: &quot;RL71721X4&quot;,
+  &quot;apiKey&quot;: &quot;whk_9zov... (hidden)&quot;,
+  &quot;createdAt&quot;: &quot;2026-12-18T05:28:43.23388267Z&quot;
+}</pre></td><td class="http"><strong>201</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">5</td><td class="what">registration #5 is 201</td><td class="tenant"><span class="none">&mdash;</span></td><td class="api"><span class="method m-post">POST</span><div class="path">/tenants</div></td><td><pre class="json">{
+  &quot;name&quot;: &quot;RL 5&quot;,
+  &quot;code&quot;: &quot;RL71721X5&quot;
+}</pre></td><td><pre class="json">{
+  &quot;id&quot;: &quot;b76190c0-84dc-477a-8634-201c864590ab&quot;,
+  &quot;name&quot;: &quot;RL 5&quot;,
+  &quot;code&quot;: &quot;RL71721X5&quot;,
+  &quot;apiKey&quot;: &quot;whk_LqGM... (hidden)&quot;,
+  &quot;createdAt&quot;: &quot;2026-12-18T05:28:43.282266295Z&quot;
+}</pre></td><td class="http"><strong>201</strong></td><td class="res"><span class="tag good">PASS</span></td></tr><tr class="pass"><td class="num">6</td><td class="what">6th registration is 429</td><td class="tenant"><span class="none">&mdash;</span></td><td class="api"><span class="method m-post">POST</span><div class="path">/tenants</div></td><td><pre class="json">{
+  &quot;name&quot;: &quot;RL 6&quot;,
+  &quot;code&quot;: &quot;RL71721X6&quot;
+}</pre></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Too Many Requests&quot;,
+  &quot;status&quot;: 429,
+  &quot;detail&quot;: &quot;Rate limit exceeded, retry after the time given in the Retry-After header&quot;
+}</pre></td><td class="http"><strong>429</strong></td><td class="res"><span class="tag good">PASS</span></td></tr></tbody></table></section><section class="block" id="sec-3"><h2><span>Blocks expire after 10s</span><span class="pills"><span class="tag good">1 passed</span></span></h2><table class="grid checks wide"><thead><tr><th class="num">No.</th><th>Check</th><th>Tenant ID</th><th>API</th><th>Request data</th><th>Response data</th><th class="http">HTTP status</th><th class="res">Result</th></tr></thead><tbody><tr class="pass"><td class="num">1</td><td class="what">login scope is open again</td><td class="tenant">NOBODY</td><td class="api"><span class="method m-get">GET</span><div class="path">/webhooks</div></td><td><span class="none">&mdash;</span></td><td><pre class="json">{
+  &quot;type&quot;: &quot;about:blank&quot;,
+  &quot;title&quot;: &quot;Unauthorized&quot;,
+  &quot;status&quot;: 401,
+  &quot;detail&quot;: &quot;Missing or invalid X-Tenant-ID / X-API-Key header&quot;
+}</pre></td><td class="http"><strong>401</strong></td><td class="res"><span class="tag good">PASS</span></td></tr></tbody></table></section>
+</main>
+</body>
+</html>

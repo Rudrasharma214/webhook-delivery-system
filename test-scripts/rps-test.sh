@@ -19,8 +19,10 @@
 # Env:     BASE_URL (default http://localhost:8080), REQUESTS (default 200), CONCURRENCY (default 20),
 #          TENANT_REQUESTS (POST /tenants calls, default 30), ADMIN_KEY (default local-admin-key)
 # Needs:   bash, curl, python3
+# Also writes an HTML report to test-scripts/reports/<date>/ (REPORT_DIR changes the folder).
 
 set -u
+source "$(dirname "${BASH_SOURCE[0]}")/lib/report.sh"
 BASE_URL=${BASE_URL:-http://localhost:8080}
 REQUESTS=${REQUESTS:-200}
 CONCURRENCY=${CONCURRENCY:-20}
@@ -28,7 +30,12 @@ TENANT_REQUESTS=${TENANT_REQUESTS:-30}
 ADMIN_KEY=${ADMIN_KEY:-local-admin-key}
 RUN=$(date +%s | tail -c 6)
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+report_start rps-test "Requests per second test: every API"
+report_event meta "Requests per API" "$REQUESTS (POST /tenants: $TENANT_REQUESTS)"
+report_event meta "Concurrent requests" "$CONCURRENCY"
+report_event section "Throughput and latency"
+report_event thead "API" "Requests" "Status codes" "RPS" "p50 ms" "p95 ms" "Max ms"
+trap 'report_finish $?; rm -rf "$TMP"' EXIT
 export BASE_URL ADMIN_KEY
 
 json_field() { python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
@@ -55,9 +62,9 @@ load() {
   start=$(python3 -c 'import time; print(time.time())')
   seq 1 "$total" | xargs -P "$CONCURRENCY" -I{} bash -c 'worker {}' > "$TMP/out"
   end=$(python3 -c 'import time; print(time.time())')
-  python3 - "$1" "$total" "$start" "$end" "$TMP/out" <<'PY'
+  python3 - "$1" "$total" "$start" "$end" "$TMP/out" "$REPORT_LOG" <<'PY'
 import collections, sys
-label, total, start, end, path = sys.argv[1:]
+label, total, start, end, path, report_path = sys.argv[1:]
 rows = [line.split() for line in open(path) if line.strip()]
 codes = collections.Counter(r[0] for r in rows)
 ms = sorted(float(r[1]) * 1000 for r in rows)
@@ -65,6 +72,9 @@ pick = lambda q: ms[min(len(ms) - 1, int(len(ms) * q))] if ms else 0
 rps = int(total) / max(float(end) - float(start), 0.001)
 shown = " ".join(f"{c}x{n}" for c, n in sorted(codes.items()))
 print(f"{label:<34} {total:>8}  {shown:<26} {rps:>8.1f} {pick(0.5):>8.1f} {pick(0.95):>8.1f} {ms[-1] if ms else 0:>8.1f}")
+cells = [label, total, shown, f"{rps:.1f}", f"{pick(0.5):.1f}", f"{pick(0.95):.1f}", f"{ms[-1] if ms else 0:.1f}"]
+with open(report_path, "a") as report:
+    report.write("trow\t" + "\t".join(cells) + "\n")
 PY
 }
 

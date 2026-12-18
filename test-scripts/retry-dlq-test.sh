@@ -21,8 +21,10 @@
 # Needs: bash, curl, python3. Optional: docker (event status + webhook.dlq checks).
 # Env:   BASE_URL (default http://localhost:8080), QUIET=1 (failures only), TIMEOUT (seconds, default 150)
 # Exit:  0 if every check passed, 1 otherwise.
+# Also writes an HTML report to test-scripts/reports/<date>/ (REPORT_DIR changes the folder).
 
 set -u
+source "$(dirname "${BASH_SOURCE[0]}")/lib/report.sh"
 BASE_URL=${BASE_URL:-http://localhost:8080}
 D1=${WEBHOOK_RETRY_1M_DELAY_MS:-5000}
 D2=${WEBHOOK_RETRY_5M_DELAY_MS:-10000}
@@ -30,9 +32,13 @@ D3=${WEBHOOK_RETRY_30M_DELAY_MS:-15000}
 TIMEOUT=${TIMEOUT:-150}
 RUN=$(date +%s | tail -c 6)
 PASS=0; FAIL=0; FAILED=(); SECTION=""; STATUS=""; BODY=""
+report_start retry-dlq-test "Retry and dead-letter queue test"
+report_event meta "Retry delays (ms)" "$D1 / $D2 / $D3"
+trap 'report_finish $?' EXIT
 
 req() { # METHOD PATH [curl args]
   local method=$1 path=$2 out; shift 2
+  report_request "$method" "$path" "$@"
   out=$(curl -s -m 20 -w $'\n%{http_code}' -X "$method" "$BASE_URL$path" "$@")
   STATUS=${out##*$'\n'}; BODY=${out%$'\n'*}
 }
@@ -48,9 +54,9 @@ try:
 except Exception as e:
     print("ERR:" + type(e).__name__)' "$1"; }
 
-section() { SECTION=$1; printf '\n\033[1m== %s\033[0m\n' "$1"; }
-ok()  { PASS=$((PASS+1)); [ -z "${QUIET:-}" ] && printf '  \033[32m✓\033[0m %s\n' "$1"; return 0; }
-bad() { FAIL=$((FAIL+1)); FAILED+=("[$SECTION] $1"); printf '  \033[31m✗\033[0m %s\n      %s\n' "$1" "$2"; }
+section() { SECTION=$1; report_event section "$1"; printf '\n\033[1m== %s\033[0m\n' "$1"; }
+ok()  { PASS=$((PASS+1)); report_check pass "$1" ""; [ -z "${QUIET:-}" ] && printf '  \033[32m✓\033[0m %s\n' "$1"; return 0; }
+bad() { FAIL=$((FAIL+1)); FAILED+=("[$SECTION] $1"); report_check fail "$1" "$2"; printf '  \033[31m✗\033[0m %s\n      %s\n' "$1" "$2"; }
 equals() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "expected [$2], got [$3]"; fi; }
 json_is() { local r; r=$(jx "$2"); if [ "$r" = "True" ]; then ok "$1"; else bad "$1" "check [$2] gave [$r], body: ${BODY:0:300}"; fi; }
 
@@ -67,11 +73,18 @@ wait_logs() { # EVENT_ID PYTHON_EXPR
   done
   return 1
 }
-show_logs() { # table of BODY
+show_logs() { # table of BODY (printed unless QUIET, always added to the report)
   printf '%s' "$BODY" | python3 -c '
-import sys, json
-for r in json.load(sys.stdin):
-    print("      webhook %s  attempt %d  %-15s code=%s  next=%s  %s" % (r["webhookConfigId"][:8], r["attemptNumber"], r["status"], r["responseCode"], r["nextRetryAt"], (r["errorMessage"] or "")[:60]))'
+import os, sys, json
+rows = json.load(sys.stdin)
+with open(sys.argv[1], "a") as report:
+    report.write("thead\tWebhook\tAttempt\tStatus\tHTTP code\tNext retry\tError\n")
+    for r in rows:
+        cells = [r["webhookConfigId"][:8], str(r["attemptNumber"]), r["status"], str(r["responseCode"] or ""), str(r["nextRetryAt"] or ""), (r["errorMessage"] or "")[:80]]
+        report.write("trow\t" + "\t".join(c.replace("\t", " ").replace("\n", " ") for c in cells) + "\n")
+if not os.environ.get("QUIET"):
+    for r in rows:
+        print("      webhook %s  attempt %d  %-15s code=%s  next=%s  %s" % (r["webhookConfigId"][:8], r["attemptNumber"], r["status"], r["responseCode"], r["nextRetryAt"], (r["errorMessage"] or "")[:60]))' "$REPORT_LOG"
 }
 
 # ------------------------------------------------------------------------------------------ setup
@@ -89,6 +102,7 @@ if [ -n "$WH_TOKEN" ]; then
   echo "  receiver for the always-succeeding webhook: $GOOD_URL"
 else
   GOOD_URL=""
+  report_event note "webhook.site was not reachable, so scenario A ran without the succeeding webhook"
   echo "  - webhook.site not reachable: scenario A runs without the succeeding webhook (event ends FAILED, not PARTIAL_FAILURE)"
 fi
 BAD_URL="http://localhost:1/hook"   # connection refused inside the container: fails instantly
@@ -114,7 +128,7 @@ echo "  waiting for the retry chain (expected about $(( (D1 + D2 + D3) / 1000 ))
 wait_logs "$EVENT_A" "any(r['status']=='DLQ' for r in d)" || bad "BADHOOK reached the DLQ in time" "no DLQ row after ${TIMEOUT}s"
 sleep 2
 treq GET "/events/$EVENT_A/logs"
-[ -z "${QUIET:-}" ] && show_logs
+show_logs
 
 BAD_ROWS="[r for r in d if r['webhookConfigId']=='$BAD_ID']"
 json_is "BADHOOK has exactly 4 attempts" "len($BAD_ROWS)==4"
@@ -136,6 +150,7 @@ if [ -n "$GOOD_URL" ]; then
     "len($GOOD_ROWS)==1 and $GOOD_ROWS[0]['status']=='SUCCESS' and $GOOD_ROWS[0]['attemptNumber']==1 and $GOOD_ROWS[0]['responseCode']==200"
 fi
 if [ -n "$GOOD_URL" ]; then
+  report_no_request
   signature=$(curl -s -m 15 "https://webhook.site/token/$WH_TOKEN/requests" | python3 -c '
 import sys, json, hmac, hashlib
 r = json.load(sys.stdin)["data"][0]
@@ -149,11 +164,13 @@ json_is "log rows are ordered by webhook, then attempt" "[(r['webhookConfigId'],
 
 if have_docker; then
   expected=FAILED; [ -n "$GOOD_URL" ] && expected=PARTIAL_FAILURE
+  report_no_request
   equals "event status rolled up to $expected" "$expected" "$(event_status "$EVENT_A")"
   dlq=$(docker exec webhook-kafka kafka-console-consumer --bootstrap-server localhost:9092 --topic webhook.dlq \
         --from-beginning --property print.key=true --timeout-ms 8000 2>/dev/null | grep -c "$EVENT_A")
   equals "exactly one message for this event on webhook.dlq" 1 "$dlq"
 else
+  report_event note "Event status and webhook.dlq checks were skipped: docker or the webhook-postgres container was not available"
   echo "  - skipped event-status and webhook.dlq checks (docker / webhook-postgres not available)"
 fi
 
@@ -171,10 +188,11 @@ echo "  waiting for the retry to notice (about $((D1 / 1000)) s) ..."
 wait_logs "$EVENT_B" "any(r['status']=='DLQ' for r in d)" || bad "retry sent to the DLQ in time" "no DLQ row after ${TIMEOUT}s"
 sleep 1
 treq GET "/events/$EVENT_B/logs"
-[ -z "${QUIET:-}" ] && show_logs
+show_logs
 json_is "exactly two rows: attempt 1 RETRY_SCHEDULED, attempt 2 DLQ (no HTTP call was made for attempt 2)" \
   "[(r['attemptNumber'], r['status']) for r in d]==[(1,'RETRY_SCHEDULED'),(2,'DLQ')] and d[1]['responseCode'] is None"
 json_is "the DLQ row says why" "'inactive or no longer exists' in d[1]['errorMessage']"
+report_no_request
 have_docker && equals "event status is FAILED" FAILED "$(event_status "$EVENT_B")"
 
 # ------------------------------------------------------------------------------------------ summary
