@@ -1,0 +1,277 @@
+asyncapi: 3.0.0
+info:
+  title: Webhook Delivery System - Kafka events
+  version: 0.1.0
+  description: |
+    Every Kafka event this service publishes and every one it subscribes to.
+    The REST API is documented separately in `openapi.yaml`.
+
+    **At a glance:** 5 topics, 3 message types, 9 operations (5 publish, 4 subscribe).
+
+    | Topic | Published by | Subscribed by | Message |
+    |---|---|---|---|
+    | `webhook.events` | `OutboxPollerService` | `EventDeliveryConsumer` | `EventMessage` |
+    | `webhook.retry.1m` | `DeliveryService` (after failed attempt 1) | `RetryConsumer` | `RetryMessage` |
+    | `webhook.retry.5m` | `DeliveryService` (after failed attempt 2) | `RetryConsumer` | `RetryMessage` |
+    | `webhook.retry.30m` | `DeliveryService` (after failed attempt 3) | `RetryConsumer` | `RetryMessage` |
+    | `webhook.dlq` | `DeliveryService` (after failed attempt 4, or when the webhook was deleted/deactivated) | nobody yet | `DlqMessage` |
+
+    **Conventions**
+    - The service is both producer and consumer of its own topics.
+    - Every record key is the **tenant id** (string); the value is JSON.
+    - Producer: `acks=all`, a message is confirmed (or fails after a timeout) before the outbox row is marked published.
+    - Consumers: manual offset commit, one consumer group (`webhook-delivery-workers`), `auto-offset-reset=earliest`.
+    - Delivery is **at-least-once**: a message can be seen twice (for example if the outbox publish succeeds but the
+      transaction that marks it published fails). A successful (event, webhook) pair is never delivered again.
+    - Topic names and the retry delays are set in `application.properties` / environment variables. The names
+      here are the defaults.
+    - Known gap: if a listener throws, Spring retries about 10 times in a row and then skips the record
+      (an error is logged). Skipped records are not sent to the DLQ.
+
+    Note: the `EventMessage` shape was observed on a live delivery. `RetryMessage` and `DlqMessage` are taken
+    from the code and have not been observed on the live topics yet.
+defaultContentType: application/json
+
+servers:
+  local:
+    host: localhost:9092
+    protocol: kafka
+    description: Kafka as seen from your machine (Docker Compose).
+  compose:
+    host: kafka:29092
+    protocol: kafka
+    description: Kafka as seen from the app container (`KAFKA_BOOTSTRAP_SERVERS`).
+
+channels:
+  webhookEvents:
+    address: webhook.events
+    description: Events accepted by `POST /events`, waiting to be delivered to webhooks.
+    messages:
+      EventMessage:
+        $ref: '#/components/messages/EventMessage'
+  webhookRetry1m:
+    address: webhook.retry.1m
+    description: Deliveries to retry after 1 minute (the first retry).
+    messages:
+      RetryMessage:
+        $ref: '#/components/messages/RetryMessage'
+  webhookRetry5m:
+    address: webhook.retry.5m
+    description: Deliveries to retry after 5 minutes (the second retry).
+    messages:
+      RetryMessage:
+        $ref: '#/components/messages/RetryMessage'
+  webhookRetry30m:
+    address: webhook.retry.30m
+    description: Deliveries to retry after 30 minutes (the third and last retry).
+    messages:
+      RetryMessage:
+        $ref: '#/components/messages/RetryMessage'
+  webhookDlq:
+    address: webhook.dlq
+    description: Dead-letter queue. Deliveries that used up all attempts. Nothing consumes it yet; the history is visible through `GET /events/{eventId}/logs`.
+    messages:
+      DlqMessage:
+        $ref: '#/components/messages/DlqMessage'
+
+operations:
+  publishEvent:
+    action: send
+    channel:
+      $ref: '#/channels/webhookEvents'
+    summary: Publish an accepted event
+    description: |
+      `OutboxPollerService` runs every second (`webhook.outbox.poll-interval-ms`). It locks up to 100 unpublished
+      outbox rows (`FOR UPDATE SKIP LOCKED`), sends each to `webhook.events` and marks it published. If a send
+      fails, the whole batch is rolled back and tried again on the next poll.
+    messages:
+      - $ref: '#/channels/webhookEvents/messages/EventMessage'
+  receiveEvent:
+    action: receive
+    channel:
+      $ref: '#/channels/webhookEvents'
+    summary: Deliver an event to its webhooks
+    description: |
+      `EventDeliveryConsumer` parses the message, finds the tenant's active webhooks subscribed to `eventType`
+      (Redis cache `tenant:{tenantId}:webhooks:{eventType}`, 5 minute TTL, falling back to the database) and makes
+      attempt 1 for each. Then it refreshes the event status and commits the offset.
+    messages:
+      - $ref: '#/channels/webhookEvents/messages/EventMessage'
+
+  scheduleRetry1m:
+    action: send
+    channel:
+      $ref: '#/channels/webhookRetry1m'
+    summary: Schedule retry 1 (after failed attempt 1)
+    description: '`DeliveryService` logs the attempt as `RETRY_SCHEDULED` and publishes here. `nextRetryAt` is now + 1 minute.'
+    messages:
+      - $ref: '#/channels/webhookRetry1m/messages/RetryMessage'
+  receiveRetry1m:
+    action: receive
+    channel:
+      $ref: '#/channels/webhookRetry1m'
+    summary: Run retry 1
+    description: &retryReceive |
+      `RetryConsumer` (one listener per tier). If `nextRetryAt` is still in the future it pauses its listener
+      container and hands the record back, then resumes at that time; it never sleeps. When due, it re-reads the
+      webhook config (URL, secret and active flag are not taken from the message) and makes the attempt.
+      A webhook that is deleted or deactivated is sent to the DLQ instead.
+    messages:
+      - $ref: '#/channels/webhookRetry1m/messages/RetryMessage'
+
+  scheduleRetry5m:
+    action: send
+    channel:
+      $ref: '#/channels/webhookRetry5m'
+    summary: Schedule retry 2 (after failed attempt 2)
+    description: '`DeliveryService` logs the attempt as `RETRY_SCHEDULED` and publishes here. `nextRetryAt` is now + 5 minutes.'
+    messages:
+      - $ref: '#/channels/webhookRetry5m/messages/RetryMessage'
+  receiveRetry5m:
+    action: receive
+    channel:
+      $ref: '#/channels/webhookRetry5m'
+    summary: Run retry 2
+    description: *retryReceive
+    messages:
+      - $ref: '#/channels/webhookRetry5m/messages/RetryMessage'
+
+  scheduleRetry30m:
+    action: send
+    channel:
+      $ref: '#/channels/webhookRetry30m'
+    summary: Schedule retry 3 (after failed attempt 3)
+    description: '`DeliveryService` logs the attempt as `RETRY_SCHEDULED` and publishes here. `nextRetryAt` is now + 30 minutes.'
+    messages:
+      - $ref: '#/channels/webhookRetry30m/messages/RetryMessage'
+  receiveRetry30m:
+    action: receive
+    channel:
+      $ref: '#/channels/webhookRetry30m'
+    summary: Run retry 3
+    description: *retryReceive
+    messages:
+      - $ref: '#/channels/webhookRetry30m/messages/RetryMessage'
+
+  sendToDlq:
+    action: send
+    channel:
+      $ref: '#/channels/webhookDlq'
+    summary: Dead-letter a delivery
+    description: |
+      `DeliveryService` logs the attempt as `DLQ` and publishes here when attempt 4 fails, or when a retry finds
+      that the webhook was deleted or deactivated. After this, the event status is rolled up to `DELIVERED`,
+      `PARTIAL_FAILURE` or `FAILED` once every webhook has finished. There is no subscriber and no automatic replay.
+    messages:
+      - $ref: '#/channels/webhookDlq/messages/DlqMessage'
+
+components:
+  messages:
+    EventMessage:
+      name: EventMessage
+      title: Event accepted for delivery
+      contentType: application/json
+      description: Also the exact body POSTed to receivers' webhook URLs, signed in the `X-Webhook-Signature` header (JSON key order is not guaranteed).
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: Tenant id.
+          bindingVersion: 0.5.0
+      payload:
+        $ref: '#/components/schemas/EventMessage'
+      examples:
+        - name: payment.success
+          payload:
+            eventId: 3f2c9d1e-7a41-4c52-9b8e-1d6f0a5b7c33
+            tenantId: 6f152e9f-c94a-41eb-8c45-d0ebee811486
+            eventType: payment.success
+            payload:
+              orderId: ord_123
+              amount: 500
+    RetryMessage:
+      name: RetryMessage
+      title: Delivery waiting for a retry
+      contentType: application/json
+      description: Holds no URL, secret, signature or timestamp; a signature is computed fresh on every attempt.
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: Tenant id.
+          bindingVersion: 0.5.0
+      payload:
+        $ref: '#/components/schemas/RetryMessage'
+    DlqMessage:
+      name: DlqMessage
+      title: Delivery that used up all attempts
+      contentType: application/json
+      bindings:
+        kafka:
+          key:
+            type: string
+            format: uuid
+            description: Tenant id.
+          bindingVersion: 0.5.0
+      payload:
+        $ref: '#/components/schemas/DlqMessage'
+
+  schemas:
+    EventMessage:
+      type: object
+      required: [eventId, tenantId, eventType, payload]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+          description: Matched against each webhook's `eventTypes`.
+          example: payment.success
+        payload:
+          type: object
+          description: The JSON object the caller sent to `POST /events`, unchanged.
+          additionalProperties: true
+    RetryMessage:
+      type: object
+      required: [webhookConfigId, attemptNumber, nextRetryAt, event]
+      properties:
+        webhookConfigId:
+          type: string
+          format: uuid
+        attemptNumber:
+          type: integer
+          minimum: 2
+          maximum: 4
+          description: The attempt to perform next (the failed attempt + 1).
+        nextRetryAt:
+          type: string
+          format: date-time
+          description: The retry consumer waits until this time before trying.
+        event:
+          type: string
+          description: The original `EventMessage`, as a JSON string.
+    DlqMessage:
+      type: object
+      required: [eventId, tenantId, webhookConfigId, attempts]
+      properties:
+        eventId:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        webhookConfigId:
+          type: string
+          format: uuid
+        attempts:
+          type: integer
+          description: The attempt number recorded with the DLQ row. It is 4 normally; if the webhook was deleted or deactivated first, it is the attempt that would have run next.
+        lastError:
+          type: string
+          description: "`HTTP <status>: <start of the response body>`, the connection error, or the reason the webhook was abandoned."

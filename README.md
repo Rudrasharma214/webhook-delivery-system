@@ -44,8 +44,8 @@ docker-compose up -d --build
 
 - [High-level design](docs/architecture-and-design/HLD.md): architecture and how it works
 - [Data model](docs/architecture-and-design/database/data-model.md): tables and relationships
-- [API spec](docs/API/openapi.yaml) and [Postman collection](docs/API/webhook-delivery.postman_collection.json)
-- [Kafka events](docs/kafka-events-asyncapi.yaml): topics and messages
+- [API spec](docs/api-and-events/openapi.yaml) and [Postman collection](docs/api-and-events/webhook-delivery.postman_collection.json)
+- [Kafka events](docs/api-and-events/kafka-events-asyncapi.yaml): topics and messages
 - [Local setup](docs/setup-and-deploy/local-setup.md) and [deployment](docs/setup-and-deploy/deploy-docker-image.md)
 - [Test scripts and reports](docs/testing-and-reports/test-scripts.md)
 

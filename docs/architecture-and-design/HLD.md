@@ -286,8 +286,8 @@ These are candidates, not commitments, grouped by theme.
 
 | Document | What it covers |
 |---|---|
-| [../API/openapi.yaml](../API/openapi.yaml) | Every REST endpoint, request, response and error (open in Swagger Editor) |
-| [../kafka-events-asyncapi.yaml](../kafka-events-asyncapi.yaml) | Every Kafka topic and message (open in AsyncAPI Studio) |
+| [../api-and-events/openapi.yaml](../api-and-events/openapi.yaml) | Every REST endpoint, request, response and error (open in Swagger Editor) |
+| [../api-and-events/kafka-events-asyncapi.yaml](../api-and-events/kafka-events-asyncapi.yaml) | Every Kafka topic and message (open in AsyncAPI Studio) |
 | [data-model.md](database/data-model.md) | Every table and column |
 | [../setup-and-deploy/local-setup.md](../setup-and-deploy/local-setup.md) | Run the service on your machine |
 | [../setup-and-deploy/deploy-docker-image.md](../setup-and-deploy/deploy-docker-image.md) | Build the Docker image and run it on a server |
