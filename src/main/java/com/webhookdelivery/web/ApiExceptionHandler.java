@@ -1,11 +1,14 @@
 package com.webhookdelivery.web;
 
 import java.util.List;
+import java.util.stream.Stream;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
@@ -32,11 +35,19 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleHandlerMethodValidationException(
             HandlerMethodValidationException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         List<String> errors = ex.getParameterValidationResults().stream()
-                .flatMap(result -> result.getResolvableErrors().stream()
-                        .map(error ->
-                                result.getMethodParameter().getParameterName() + ": " + error.getDefaultMessage()))
+                .flatMap(ApiExceptionHandler::messages)
                 .toList();
         return validationFailed(ex, errors, headers, status, request);
+    }
+
+    // A validated request body is reported by its field names, a validated header or parameter by its own name.
+    private static Stream<String> messages(ParameterValidationResult result) {
+        if (result instanceof ParameterErrors parameterErrors) {
+            return parameterErrors.getFieldErrors().stream()
+                    .map(error -> error.getField() + ": " + error.getDefaultMessage());
+        }
+        String parameter = result.getMethodParameter().getParameterName();
+        return result.getResolvableErrors().stream().map(error -> parameter + ": " + error.getDefaultMessage());
     }
 
     private ResponseEntity<Object> validationFailed(
