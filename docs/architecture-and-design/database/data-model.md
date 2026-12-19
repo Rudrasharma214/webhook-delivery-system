@@ -113,7 +113,7 @@ then on uses the matching `tenants.id` for every query. The code is never stored
 | `code` | TEXT | yes | Chosen by the tenant; unique per tenant among non-deleted webhooks; used in `/webhooks/{code}` |
 | `url` | TEXT | yes | The http(s) endpoint that receives the POST |
 | `event_types` | TEXT[] | yes | Event types this webhook subscribes to (at least one) |
-| `secret` | TEXT | yes | Signing key for `X-Webhook-Signature` |
+| `secret` | TEXT | yes | Signing key for `X-Webhook-Signature`, stored encrypted |
 | `is_active` | BOOLEAN | yes, default true | An inactive webhook receives nothing |
 | `created_at` | TIMESTAMPTZ | yes | When it was created |
 | `updated_at` | TIMESTAMPTZ | yes | Equals `created_at` at first; moves on every update and on delete |

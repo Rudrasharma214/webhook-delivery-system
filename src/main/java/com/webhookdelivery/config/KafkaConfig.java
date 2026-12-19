@@ -3,12 +3,22 @@ package com.webhookdelivery.config;
 import com.webhookdelivery.util.RetryTiers;
 import java.time.Duration;
 import java.util.List;
+import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.kafka.config.TopicBuilder;
 
 @Configuration
 public class KafkaConfig {
+
+    /** Several partitions, so a slow receiver only holds up the tenants that share its partition. */
+    @Bean
+    public NewTopic eventsTopic(
+            @Value("${webhook.kafka.topics.events}") String topic,
+            @Value("${webhook.kafka.events-partitions}") int partitions) {
+        return TopicBuilder.name(topic).partitions(partitions).build();
+    }
 
     /** Retry tiers in order: the retry after failed attempt 1, 2, 3. */
     @Bean

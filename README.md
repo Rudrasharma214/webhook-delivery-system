@@ -32,6 +32,8 @@ Every team that sends webhooks has to solve these problems again. This service s
 | Fake requests | Every delivery is signed with the webhook's secret |
 | "Did it arrive?" | Every attempt is logged |
 
+Delivery is **at least once**, so a receiver should ignore an `eventId` it has already handled.
+
 ## Run it
 
 You only need Docker:

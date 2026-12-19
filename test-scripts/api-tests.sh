@@ -19,7 +19,7 @@
 #
 # The script sends many wrong keys and registers many tenants from one IP, so start the stack with
 # the per-IP rate limits raised:
-#   RATE_LIMIT_IP_PER_SECOND=100000 RATE_LIMIT_LOGIN_FAILURES=100000 RATE_LIMIT_ADMIN_FAILURES=100000 RATE_LIMIT_REGISTER_LIMIT=100000 docker-compose up -d
+#   WEBHOOK_ALLOW_PRIVATE_URLS=true RATE_LIMIT_IP_PER_SECOND=100000 RATE_LIMIT_LOGIN_FAILURES=100000 RATE_LIMIT_ADMIN_FAILURES=100000 RATE_LIMIT_REGISTER_LIMIT=100000 docker-compose up -d
 # (if the IP is already blocked: docker-compose exec redis redis-cli FLUSHALL)
 #
 # Usage:   test-scripts/api-tests.sh

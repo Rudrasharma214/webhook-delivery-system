@@ -23,7 +23,7 @@ sequenceDiagram
 
     K->>C: event message
     C->>R: active webhooks for this event type (database on a miss)
-    loop each webhook
+    par each webhook, at the same time
         C->>DB: already delivered?
         C->>W: POST signed body
         W-->>C: response
@@ -50,10 +50,12 @@ The body is the event: `eventId`, `tenantId`, `eventType` and `payload`.
 |---|---|
 | Success | Any 2xx answer. Redirects are not followed |
 | Timeouts | 2 seconds to connect, 5 seconds for the response |
-| Order of work | Webhooks of one event are called one after another, so a slow one delays the next |
+| Order of work | The webhooks of one event are called in parallel. The next event of the same partition waits for the slowest of them |
+| Partitions | `webhook.events` has 6, keyed by tenant, each read by its own consumer |
+| Private addresses | The host is resolved before every attempt. A private or local address counts as a failed attempt |
 | Outbox | `FOR UPDATE SKIP LOCKED` lets several app copies poll without taking the same row |
 | Transactions | No database transaction is open during the HTTP call |
-| At least once | A crash can repeat a message. A webhook that already has a `SUCCESS` row is skipped |
+| At least once | A webhook that already has a `SUCCESS` row is skipped, but a crash just before that row is saved repeats the call. Receivers should ignore an `eventId` they have already handled |
 
 ## When something goes wrong
 

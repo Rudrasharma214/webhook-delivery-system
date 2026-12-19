@@ -15,7 +15,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Per-IP rate limiting, before authentication and after CORS, so 429 responses carry CORS headers.
- * The IP is the direct peer address: behind a reverse proxy it would be the proxy's.
+ * The IP is the direct peer, or the X-Forwarded-For client when FORWARD_HEADERS_STRATEGY=native.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)

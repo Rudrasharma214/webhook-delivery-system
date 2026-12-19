@@ -208,6 +208,8 @@ flowchart LR
 | Signup | More than 5 `POST /tenants` calls per hour per IP blocks signup for 1 hour |
 | Tenant authentication | `X-Tenant-ID` (the tenant code) + `X-API-Key`, compared against a stored hash in constant time |
 | Admin authentication | `X-Admin-Key` against the `ADMIN_API_KEY` setting; with no key set the admin API is off |
+| Webhook URLs | Private and local addresses are refused at registration and again before every delivery |
+| Secrets at rest | Webhook signing secrets are encrypted (AES-GCM) in the database and the cache |
 
 All limits are settings (`RATE_LIMIT_*`). If Redis is down, limiting is skipped rather than blocking everyone.
 
@@ -259,7 +261,7 @@ the idempotency lookup are skipped, but the webhook cache has no fallback, so de
 | Events | Ingestion with an optional idempotency key, answered with 202 straight away |
 | Delivery | Outbox pattern, Kafka, one signed request per webhook, a log row for every attempt |
 | Reliability | Retries after 1, 5 and 30 minutes without blocking a thread, then a dead-letter queue, with an event status rolled up from all its webhooks |
-| Security | HMAC-SHA256 signatures, hashed API keys, tenant isolation, per-IP rate limits and blocks |
+| Security | HMAC-SHA256 signatures, hashed API keys, encrypted webhook secrets, blocking of private webhook addresses, tenant isolation, per-IP rate limits and blocks, trusted-proxy support |
 | Operations | Docker Compose stack, Flyway migrations, health endpoint, settings from environment variables |
 | Documentation and tests | OpenAPI and AsyncAPI specs, Postman collection, four test scripts with HTML reports |
 
@@ -272,11 +274,10 @@ These are candidates, not commitments, grouped by theme.
 | Reliability | Consume `webhook.dlq`, with an API to replay a dead-lettered delivery | Failed deliveries can be inspected and re-sent, and tenants can be alerted |
 | Reliability | Send records that a consumer cannot process to the dead-letter queue instead of skipping them | No message is silently dropped |
 | Reliability | Fall back to the database when Redis is down for the webhook cache | Delivery keeps working during a Redis outage |
-| Scale | Create the Kafka topics with several partitions | Delivery spreads across several app copies |
+| Scale | Deliver from one message per webhook instead of one per event | A slow receiver cannot delay other events in its partition |
 | Scale | Per-tenant delivery limits and a circuit breaker for receivers that keep failing | One slow tenant cannot use up the delivery capacity of the others |
 | Security | Rotate a webhook's signing secret, optionally with an overlap period | A leaked secret can be replaced without recreating the webhook |
 | Security | Protect `POST /tenants` with an admin key or an invitation | Only approved companies can sign up |
-| Security | Trusted-proxy support for the client IP | Rate limits work correctly behind a load balancer |
 | API | A required event code that is unique per tenant, with `GET /events/{code}` | Stronger duplicate protection, and an event can be looked up directly |
 | API | Compare the body when an idempotency key is reused, and answer 409 on a mismatch | A reused key with different data is reported instead of ignored |
 | API | Show the webhook code in the delivery logs and keep the delivery id the same across retries | Easier to read the logs, and receivers can de-duplicate on the delivery id |

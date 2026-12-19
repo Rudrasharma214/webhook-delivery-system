@@ -9,7 +9,7 @@ import org.hibernate.validator.constraints.URL;
 /** Full replacement of the editable fields; the signing secret never changes. */
 public record UpdateWebhookRequest(
         // New endpoint URL.
-        @NotBlank @URL(regexp = "^https?://.*", message = "must be a valid http(s) URL")
+        @NotBlank @URL(regexp = "^https?://.*", message = "must be a valid http(s) URL") @PublicUrl
         String url,
         // Replaces the whole list of subscribed event types.
         @NotEmpty List<@NotBlank String> eventTypes,

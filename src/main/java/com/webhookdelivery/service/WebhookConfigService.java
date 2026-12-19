@@ -7,6 +7,7 @@ import com.webhookdelivery.db.dto.response.WebhookSummaryResponse;
 import com.webhookdelivery.db.entity.WebhookConfig;
 import com.webhookdelivery.db.repository.WebhookConfigRepository;
 import com.webhookdelivery.util.ApiKeyGenerator;
+import com.webhookdelivery.util.SecretCipher;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -27,16 +28,19 @@ public class WebhookConfigService {
     private final StringRedisTemplate redisTemplate;
     private final JsonMapper jsonMapper;
     private final Duration cacheTtl;
+    private final SecretCipher secretCipher;
 
     public WebhookConfigService(
             WebhookConfigRepository webhookConfigRepository,
             StringRedisTemplate redisTemplate,
             JsonMapper jsonMapper,
-            @Value("${webhook.cache.ttl-ms}") long cacheTtlMs) {
+            @Value("${webhook.cache.ttl-ms}") long cacheTtlMs,
+            SecretCipher secretCipher) {
         this.webhookConfigRepository = webhookConfigRepository;
         this.redisTemplate = redisTemplate;
         this.jsonMapper = jsonMapper;
         this.cacheTtl = Duration.ofMillis(cacheTtlMs);
+        this.secretCipher = secretCipher;
     }
 
     /** Empty if the tenant already uses this code; a unique index enforces it, even under concurrency. */
@@ -98,7 +102,7 @@ public class WebhookConfigService {
         String key = cachePrefix(tenantId) + eventType;
         String cached = redisTemplate.opsForValue().get(key);
         if (cached != null) {
-            return List.of(jsonMapper.readValue(cached, WebhookResponse[].class));
+            return List.of(jsonMapper.readValue(secretCipher.decrypt(cached), WebhookResponse[].class));
         }
 
         List<WebhookResponse> webhooks =
@@ -106,7 +110,8 @@ public class WebhookConfigService {
                         .filter(config -> Arrays.asList(config.getEventTypes()).contains(eventType))
                         .map(this::toResponse)
                         .toList();
-        redisTemplate.opsForValue().set(key, jsonMapper.writeValueAsString(webhooks), cacheTtl);
+        // The cached list holds signing secrets, so it is encrypted like the database column.
+        redisTemplate.opsForValue().set(key, secretCipher.encrypt(jsonMapper.writeValueAsString(webhooks)), cacheTtl);
         return webhooks;
     }
 

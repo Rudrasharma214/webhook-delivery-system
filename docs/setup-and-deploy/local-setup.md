@@ -54,6 +54,8 @@ ADMIN_API_KEY=my-admin-key docker-compose up -d
 | Setting | Default | What it does |
 |---|---|---|
 | `ADMIN_API_KEY` | `local-admin-key` (in Compose) | Key for the `/admin` endpoints |
+| `WEBHOOK_SECRET_KEY` | a local-only key (in Compose) | Encrypts webhook secrets. Changing it makes existing webhooks unreadable |
+| `WEBHOOK_ALLOW_PRIVATE_URLS` | `false` | Set to `true` to register `localhost` or private-network webhook URLs for testing |
 | `WEBHOOK_RETRY_1M_DELAY_MS`, `WEBHOOK_RETRY_5M_DELAY_MS`, `WEBHOOK_RETRY_30M_DELAY_MS` | 60000, 300000, 1800000 | Delay before each retry. Use small values to see retries quickly |
 | `RATE_LIMIT_IP_PER_SECOND` | 100 | Requests per second allowed from one IP |
 | `RATE_LIMIT_LOGIN_FAILURES`, `RATE_LIMIT_ADMIN_FAILURES`, `RATE_LIMIT_REGISTER_LIMIT` | 10, 5, 5 | Limits that trigger a block |

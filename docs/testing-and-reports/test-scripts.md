@@ -56,7 +56,7 @@ repeated without resetting the database.
 **Start the stack with the rate limits raised**, because the script sends many wrong keys and creates many tenants:
 
 ```bash
-RATE_LIMIT_IP_PER_SECOND=100000 RATE_LIMIT_LOGIN_FAILURES=100000 RATE_LIMIT_ADMIN_FAILURES=100000 RATE_LIMIT_REGISTER_LIMIT=100000 docker-compose up -d
+WEBHOOK_ALLOW_PRIVATE_URLS=true RATE_LIMIT_IP_PER_SECOND=100000 RATE_LIMIT_LOGIN_FAILURES=100000 RATE_LIMIT_ADMIN_FAILURES=100000 RATE_LIMIT_REGISTER_LIMIT=100000 docker-compose up -d
 ```
 
 ```bash
@@ -96,7 +96,7 @@ dead-letter queue, are never repeated after a success, are signed, and set the r
 **Start the stack with short retry delays**, because the real ones add up to about 36 minutes:
 
 ```bash
-WEBHOOK_RETRY_1M_DELAY_MS=5000 WEBHOOK_RETRY_5M_DELAY_MS=10000 WEBHOOK_RETRY_30M_DELAY_MS=15000 docker-compose up -d
+WEBHOOK_ALLOW_PRIVATE_URLS=true WEBHOOK_RETRY_1M_DELAY_MS=5000 WEBHOOK_RETRY_5M_DELAY_MS=10000 WEBHOOK_RETRY_30M_DELAY_MS=15000 docker-compose up -d
 ```
 
 ```bash

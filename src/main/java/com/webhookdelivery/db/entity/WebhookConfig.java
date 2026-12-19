@@ -1,6 +1,7 @@
 package com.webhookdelivery.db.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -31,7 +32,8 @@ public class WebhookConfig {
     @Column(name = "event_types")
     private String[] eventTypes;
 
-    /** Signs outgoing requests (X-Webhook-Signature), so it is stored as is, not hashed. */
+    /** Signs outgoing requests (X-Webhook-Signature), so it is encrypted rather than hashed. */
+    @Convert(converter = SecretConverter.class)
     private String secret;
 
     /** Inactive webhooks receive no deliveries. */

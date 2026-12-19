@@ -43,6 +43,7 @@ next request gets 429. All numbers are settings (`RATE_LIMIT_*`).
 ## Good to know
 
 - If Redis is down, requests are let through.
-- The IP is the direct connection address. Behind a reverse proxy, that is the proxy's address.
+- The IP is the direct connection address. Behind a load balancer, set `FORWARD_HEADERS_STRATEGY=native` to use
+  `X-Forwarded-For`, which is trusted only when it comes from a private-address proxy.
 - Windows are fixed, so a burst across a window edge can pass almost twice the limit.
 - To clear a block locally: `docker-compose exec redis redis-cli FLUSHALL`.

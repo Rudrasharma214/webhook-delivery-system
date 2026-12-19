@@ -48,7 +48,8 @@ The app reads everything from environment variables. Defaults are in `src/main/r
 
 | Variable | Why |
 |---|---|
-| `ADMIN_API_KEY` | Key for the `/admin` endpoints. Set a long random value. If it is not set, the app falls back to a default from `application.properties`, which is not secret |
+| `ADMIN_API_KEY` | Key for the `/admin` endpoints. Set a long random value. If it is not set, the admin API is off |
+| `WEBHOOK_SECRET_KEY` | Encrypts webhook signing secrets. At least 32 characters, or the app does not start. Keep it safe: changing or losing it makes stored secrets unreadable |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL connection. Do not keep the default password |
 | `KAFKA_BOOTSTRAP_SERVERS` | Kafka address, for example `kafka-1:9092` |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Redis connection |
@@ -58,6 +59,10 @@ The app reads everything from environment variables. Defaults are in `src/main/r
 | Variable | Default | Meaning |
 |---|---|---|
 | `SERVER_PORT` | 8080 | HTTP port |
+| `FORWARD_HEADERS_STRATEGY` | `none` | `native` behind a load balancer, so rate limits see the real client IP |
+| `WEBHOOK_ALLOW_PRIVATE_URLS` | `false` | Allows webhooks to private and local addresses. Keep it `false` in production |
+| `WEBHOOK_EVENTS_PARTITIONS` | 6 | Partitions of `webhook.events` |
+| `WEBHOOK_DELIVERY_CONSUMERS`, `WEBHOOK_DELIVERY_THREADS` | 6, 32 | Event consumers and parallel HTTP calls per app copy |
 | `DB_POOL_SIZE` | 10 | Database connections per app copy |
 | `WEBHOOK_RETRY_1M_DELAY_MS`, `WEBHOOK_RETRY_5M_DELAY_MS`, `WEBHOOK_RETRY_30M_DELAY_MS` | 60000, 300000, 1800000 | Delay before each retry |
 | `WEBHOOK_CONNECT_TIMEOUT_MS`, `WEBHOOK_READ_TIMEOUT_MS` | 2000, 5000 | Timeouts when calling a receiver |
@@ -78,6 +83,7 @@ docker run -d --name webhook-app -p 8080:8080 \
   -e KAFKA_BOOTSTRAP_SERVERS=kafka.internal:9092 \
   -e REDIS_HOST=redis.internal \
   -e ADMIN_API_KEY='<long-random-value>' \
+  -e WEBHOOK_SECRET_KEY='<another-long-random-value>' \
   webhook-delivery-system:1.0.0
 ```
 
@@ -95,9 +101,9 @@ curl http://localhost:8080/actuator/health
 |---|---|
 | Put the app behind HTTPS (a load balancer or reverse proxy) | API keys and secrets travel in headers |
 | Restrict access to PostgreSQL, Kafka and Redis | Only the app needs to reach them |
-| Create the Kafka topics yourself with more than one partition | Automatic creation gives one partition, so delivery cannot spread across several app copies |
+| Check the partitions of `webhook.events` | The app creates or grows it to `WEBHOOK_EVENTS_PARTITIONS`. The other topics get the broker's default |
 | Run more than one copy for availability | Copies are safe to run side by side: the outbox poller and Kafka consumers coordinate on their own |
-| Know that the rate limiter sees the proxy's address | The limits use the direct peer IP, so behind a proxy every client looks like the proxy |
+| Behind a proxy, set `FORWARD_HEADERS_STRATEGY=native` | Otherwise every client looks like the proxy. Only do this when all requests come through your proxy, because `X-Forwarded-For` from a private address is trusted |
 | Back up PostgreSQL | It is the only place events and delivery history are kept |
 
 ## 7. Updating

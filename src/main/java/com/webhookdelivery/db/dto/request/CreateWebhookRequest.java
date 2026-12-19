@@ -15,7 +15,7 @@ public record CreateWebhookRequest(
                 message = "must be 3-64 characters: uppercase letters, digits, '-' or '_'")
         String code,
         // Endpoint that receives the deliveries.
-        @NotBlank @URL(regexp = "^https?://.*", message = "must be a valid http(s) URL")
+        @NotBlank @URL(regexp = "^https?://.*", message = "must be a valid http(s) URL") @PublicUrl
         String url,
         // Event types to subscribe to; duplicates are removed.
         @NotEmpty List<@NotBlank String> eventTypes) {}

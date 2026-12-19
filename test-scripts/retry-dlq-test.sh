@@ -5,7 +5,7 @@
 #
 # The real delays (1 min, 5 min, 30 min) add up to ~36 minutes, so start the stack with short ones:
 #
-#   WEBHOOK_RETRY_1M_DELAY_MS=5000 WEBHOOK_RETRY_5M_DELAY_MS=10000 WEBHOOK_RETRY_30M_DELAY_MS=15000 \
+#   WEBHOOK_ALLOW_PRIVATE_URLS=true WEBHOOK_RETRY_1M_DELAY_MS=5000 WEBHOOK_RETRY_5M_DELAY_MS=10000 WEBHOOK_RETRY_30M_DELAY_MS=15000 \
 #     docker-compose -f docker-compose.yaml up -d app
 #
 # (If you use other values, export the same three variables before running this script.)
