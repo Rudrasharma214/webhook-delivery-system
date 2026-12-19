@@ -288,6 +288,7 @@ These are candidates, not commitments, grouped by theme.
 |---|---|
 | [../api-and-events/openapi.yaml](../api-and-events/openapi.yaml) | Every REST endpoint, request, response and error (open in Swagger Editor) |
 | [../api-and-events/kafka-events-asyncapi.yaml](../api-and-events/kafka-events-asyncapi.yaml) | Every Kafka topic and message (open in AsyncAPI Studio) |
+| [flows/](flows/) | Each flow in detail: [onboarding](flows/01-tenant-onboarding.md), [webhooks](flows/02-webhook-management.md), [ingestion](flows/03-event-ingestion.md), [delivery](flows/04-delivery.md), [retries](flows/05-retry-and-dlq.md), [rate limiting](flows/06-rate-limiting.md) |
 | [data-model.md](database/data-model.md) | Every table and column |
 | [../setup-and-deploy/local-setup.md](../setup-and-deploy/local-setup.md) | Run the service on your machine |
 | [../setup-and-deploy/deploy-docker-image.md](../setup-and-deploy/deploy-docker-image.md) | Build the Docker image and run it on a server |

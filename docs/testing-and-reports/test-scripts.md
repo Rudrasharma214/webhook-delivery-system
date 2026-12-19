@@ -138,8 +138,8 @@ stack, default 10). It leaves your IP blocked for a few seconds at the end.
 
 | Scenario | What is checked |
 |---|---|
-| Failed logins | 10 wrong API keys are answered 401; the next request is 429 and carries `Retry-After`; the health check is never limited |
-| Failed admin keys | 5 wrong admin keys are answered 401; the next admin call is 429 |
+| Failed logins | 11 wrong API keys are answered 401 (the 11th creates the block); the next request is 429 and carries `Retry-After`; the health check is never limited |
+| Failed admin keys | 6 wrong admin keys are answered 401 (the 6th creates the block); the next admin call is 429 |
 | `POST /tenants` | 5 registrations succeed; the sixth is 429 |
 | Blocks expire | After the block time the login scope accepts requests again (a wrong key is 401, not 429) |
 
