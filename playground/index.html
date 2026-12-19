@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Webhook Delivery Playground</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --text:#1c1f23; --muted:#667085; --line:#dde1e7; --accent:#2457d6; --ok:#157347; --warn:#9a6700; --bad:#c02b2b; --code:#f6f8fa; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#101215; --card:#181b20; --text:#e7e9ec; --muted:#98a2b3; --line:#2c313a; --accent:#6c9bff; --ok:#4cc38a; --warn:#e2b340; --bad:#ff7b72; --code:#111318; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:14px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  h1 { font-size:17px; margin:0; }
+  h2 { font-size:14px; margin:0 0 10px; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:16px; padding:16px 20px; }
+  @media (max-width:900px) { main { grid-template-columns:minmax(0,1fr); } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:16px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:8px 0 3px; }
+  input, textarea, select { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); font:inherit; }
+  textarea, pre, .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; }
+  textarea { resize:vertical; }
+  input[type=checkbox] { width:auto; margin-right:6px; }
+  button { padding:7px 12px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); font:inherit; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.danger { color:var(--bad); }
+  .row { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; align-items:center; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .note { margin-top:8px; padding:8px 10px; border-radius:6px; background:var(--code); word-break:break-all; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; border:1px solid currentColor; font-size:11px; font-weight:600; white-space:nowrap; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  tr.pick { cursor:pointer; } tr.pick:hover { background:var(--code); }
+  details { border-top:1px solid var(--line); padding:6px 0; }
+  summary { cursor:pointer; }
+  pre { background:var(--code); padding:8px; border-radius:6px; overflow:auto; max-height:260px; margin:6px 0 0; white-space:pre-wrap; word-break:break-all; }
+  #activity { max-height:520px; overflow-y:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Webhook Delivery Playground</h1>
+  <div class="row" style="margin:0">
+    <span class="muted">API</span>
+    <input id="baseUrl" style="width:220px" value="http://localhost:8080">
+    <span id="health" class="pill warn">checking</span>
+    <span id="who" class="muted"></span>
+  </div>
+</header>
+
+<main>
+  <div>
+    <section>
+      <h2>1. Tenant</h2>
+      <div class="two">
+        <div><label for="tName">Name</label><input id="tName" value="Acme"></div>
+        <div><label for="tCode">Code (X-Tenant-ID)</label><input id="tCode" placeholder="ACME"></div>
+      </div>
+      <label for="apiKey">API key (filled in when you register)</label>
+      <input id="apiKey" class="mono" placeholder="whk_...">
+      <div class="row">
+        <button class="primary" id="register">Register</button>
+        <button id="whoami">Get tenant</button>
+      </div>
+      <label for="adminKey">Admin key</label>
+      <div class="row" style="margin-top:0">
+        <input id="adminKey" class="mono" style="flex:1" value="local-admin-key">
+        <button id="rotate">Rotate API key</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Webhook</h2>
+      <div class="two">
+        <div><label for="wCode">Code</label><input id="wCode" value="PAYMENTS"></div>
+        <div><label for="wEvents">Event types (comma separated)</label><input id="wEvents" value="payment.succeeded"></div>
+      </div>
+      <label for="wUrl">Receiver URL</label>
+      <input id="wUrl" placeholder="https://webhook.site/your-id">
+      <label><input type="checkbox" id="wActive" checked>Active (used by Update)</label>
+      <div class="row">
+        <button class="primary" id="createHook">Create</button>
+        <button id="listHooks">List</button>
+        <button id="getHook">Get</button>
+        <button id="updateHook">Update</button>
+        <button class="danger" id="deleteHook">Delete</button>
+      </div>
+      <div id="secret" class="note mono" hidden></div>
+      <div class="scroll"><table id="hooks"></table></div>
+    </section>
+
+    <section>
+      <h2>3. Event</h2>
+      <label for="eType">Event type</label>
+      <input id="eType" value="payment.succeeded">
+      <label for="ePayload">Payload (JSON)</label>
+      <textarea id="ePayload" rows="4">{"orderId": 1001, "amount": 499}</textarea>
+      <label for="idem">Idempotency-Key (optional)</label>
+      <input id="idem" placeholder="order-1001">
+      <div class="row"><button class="primary" id="send">Send event</button></div>
+    </section>
+  </div>
+
+  <div>
+    <section>
+      <h2>Delivery attempts</h2>
+      <label for="eventId">Event id</label>
+      <div class="row" style="margin-top:0">
+        <input id="eventId" class="mono" style="flex:1">
+        <button id="logs">Refresh</button>
+      </div>
+      <div id="watch" class="muted"></div>
+      <div class="scroll"><table id="attempts"></table></div>
+    </section>
+
+    <section>
+      <div class="row" style="justify-content:space-between;margin:0 0 6px">
+        <h2 style="margin:0">Requests and responses</h2>
+        <button id="clear">Clear</button>
+      </div>
+      <div id="activity"><span class="muted">Nothing sent yet.</span></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const saved = ['baseUrl', 'tName', 'tCode', 'apiKey', 'adminKey', 'wCode', 'wEvents', 'wUrl', 'eType', 'ePayload', 'idem', 'eventId'];
+let timer = null;
+
+// Text is always set with textContent, so nothing a server or receiver returns is run as HTML.
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined && text !== null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+
+function save() {
+  saved.forEach(id => localStorage.setItem('playground.' + id, $(id).value));
+  $('who').textContent = $('tCode').value && $('apiKey').value ? 'as ' + $('tCode').value : 'no tenant yet';
+}
+
+const pretty = text => { try { return JSON.stringify(JSON.parse(text), null, 2); } catch { return text; } };
+const colour = status => status >= 200 && status < 300 ? 'ok' : status === 429 ? 'warn' : 'bad';
+
+function record(method, path, sent, status, received) {
+  const box = $('activity');
+  if (box.firstElementChild && box.firstElementChild.tagName === 'SPAN') box.textContent = '';
+  const entry = el('details');
+  entry.open = true;
+  [...box.children].forEach(old => old.open = false);
+  const title = el('summary');
+  title.append(el('span', status || 'no reply', 'pill ' + colour(status)), ' ', el('b', method), ' ' + path);
+  entry.append(title);
+  if (sent) entry.append(el('div', 'Request', 'muted'), el('pre', pretty(sent)));
+  entry.append(el('div', 'Response', 'muted'), el('pre', pretty(received) || '(empty)'));
+  box.prepend(entry);
+}
+
+async function api(method, path, { body, auth = true, headers = {}, quiet = false } = {}) {
+  save();
+  const all = { ...headers };
+  if (auth) Object.assign(all, { 'X-Tenant-ID': $('tCode').value, 'X-API-Key': $('apiKey').value });
+  if (body) all['Content-Type'] = 'application/json';
+  try {
+    const response = await fetch($('baseUrl').value.replace(/\/$/, '') + path, { method, headers: all, body });
+    const text = await response.text();
+    if (!quiet) record(method, path, body, response.status, text);
+    let data = null;
+    try { data = JSON.parse(text); } catch {}
+    return { ok: response.ok, status: response.status, data };
+  } catch (error) {
+    if (!quiet) record(method, path, body, 0, 'Could not reach the API: ' + error.message
+      + '\nCheck that the stack is running and that this page is opened from http://localhost:5050.');
+    return { ok: false, status: 0, data: null };
+  }
+}
+
+function table(node, heads, rows) {
+  node.textContent = '';
+  const head = el('tr');
+  heads.forEach(name => head.append(el('th', name)));
+  node.append(head, ...rows);
+}
+
+async function listHooks(quiet) {
+  const { ok, data } = await api('GET', '/webhooks', { quiet });
+  if (!ok) return;
+  table($('hooks'), ['Code', 'URL', 'Event types', 'State'], data.map(hook => {
+    const row = el('tr', null, 'pick');
+    row.title = 'Click to edit';
+    row.append(el('td', hook.code), el('td', hook.url), el('td', hook.eventTypes.join(', ')),
+      el('td', hook.active ? 'active' : 'paused', hook.active ? 'ok' : 'warn'));
+    row.onclick = () => {
+      $('wCode').value = hook.code;
+      $('wUrl').value = hook.url;
+      $('wEvents').value = hook.eventTypes.join(', ');
+      $('wActive').checked = hook.active;
+      save();
+    };
+    return row;
+  }));
+}
+
+const hookPath = () => '/webhooks/' + encodeURIComponent($('wCode').value);
+const eventTypes = () => $('wEvents').value.split(',').map(type => type.trim()).filter(Boolean);
+
+async function loadLogs(quiet) {
+  const id = $('eventId').value.trim();
+  if (!id) return [];
+  const { ok, data } = await api('GET', '/events/' + encodeURIComponent(id) + '/logs', { quiet });
+  if (!ok) return [];
+  const styles = { SUCCESS: 'ok', RETRY_SCHEDULED: 'warn', DLQ: 'bad' };
+  table($('attempts'), ['Webhook', 'Attempt', 'Status', 'HTTP', 'Next retry', 'Error'], data.map(entry => {
+    const row = el('tr');
+    const status = el('td');
+    status.append(el('span', entry.status, 'pill ' + (styles[entry.status] || 'bad')));
+    row.append(el('td', entry.webhookConfigId.slice(0, 8), 'mono'), el('td', entry.attemptNumber), status,
+      el('td', entry.responseCode ?? '-'),
+      el('td', entry.nextRetryAt ? new Date(entry.nextRetryAt).toLocaleTimeString() : '-'),
+      el('td', entry.errorMessage || '-'));
+    return row;
+  }));
+  return data;
+}
+
+// Delivery happens in the background, so the log is polled for a while after an event is sent.
+function watchLogs() {
+  clearInterval(timer);
+  $('attempts').textContent = '';
+  let ticks = 0;
+  timer = setInterval(async () => {
+    ticks++;
+    const rows = await loadLogs(true);
+    const done = ticks >= 60;
+    $('watch').textContent = done ? 'Stopped refreshing. Press Refresh for later retries.'
+      : rows.length ? 'Refreshing every 2 seconds.' : 'No attempts yet. An event no webhook wants has none.';
+    if (done) clearInterval(timer);
+  }, 2000);
+}
+
+async function health() {
+  let up = false;
+  try {
+    const response = await fetch($('baseUrl').value.replace(/\/$/, '') + '/actuator/health');
+    up = (await response.json()).status === 'UP';
+  } catch {}
+  $('health').textContent = up ? 'API up' : 'API not reachable';
+  $('health').className = 'pill ' + (up ? 'ok' : 'bad');
+}
+
+$('register').onclick = async () => {
+  if (!$('tCode').value) $('tCode').value = 'ACME_' + Math.floor(1000 + Math.random() * 9000);
+  const { ok, data } = await api('POST', '/tenants', {
+    auth: false, body: JSON.stringify({ name: $('tName').value, code: $('tCode').value }) });
+  if (ok) { $('apiKey').value = data.apiKey; save(); }
+};
+$('whoami').onclick = () => api('GET', '/tenants');
+$('rotate').onclick = async () => {
+  const { ok, data } = await api('POST', '/admin/tenants/' + encodeURIComponent($('tCode').value) + '/rotate-key',
+    { auth: false, headers: { 'X-Admin-Key': $('adminKey').value } });
+  if (ok) { $('apiKey').value = data.apiKey; save(); }
+};
+$('createHook').onclick = async () => {
+  const { ok, data } = await api('POST', '/webhooks', {
+    body: JSON.stringify({ code: $('wCode').value, url: $('wUrl').value, eventTypes: eventTypes() }) });
+  if (!ok) return;
+  $('secret').hidden = false;
+  $('secret').textContent = 'Signing secret for ' + data.code + ' (shown only once): ' + data.secret;
+  listHooks(true);
+};
+$('listHooks').onclick = () => listHooks(false);
+$('getHook').onclick = () => api('GET', hookPath());
+$('updateHook').onclick = async () => {
+  const { ok } = await api('PUT', hookPath(), {
+    body: JSON.stringify({ url: $('wUrl').value, eventTypes: eventTypes(), active: $('wActive').checked }) });
+  if (ok) listHooks(true);
+};
+$('deleteHook').onclick = async () => {
+  if (!confirm('Delete webhook ' + $('wCode').value + '?')) return;
+  const { ok } = await api('DELETE', hookPath());
+  if (ok) listHooks(true);
+};
+$('send').onclick = async () => {
+  // The payload text is placed in the body as typed, so invalid JSON shows the API's own error.
+  const body = '{"eventType":' + JSON.stringify($('eType').value) + ',"payload":' + ($('ePayload').value || 'null') + '}';
+  const headers = $('idem').value ? { 'Idempotency-Key': $('idem').value } : {};
+  const { ok, data } = await api('POST', '/events', { body, headers });
+  if (ok) { $('eventId').value = data.id; save(); watchLogs(); }
+};
+$('logs').onclick = () => loadLogs(false);
+$('clear').onclick = () => { $('activity').textContent = ''; };
+
+saved.forEach(id => {
+  const value = localStorage.getItem('playground.' + id);
+  if (value !== null) $(id).value = value;
+  $(id).addEventListener('input', save);
+});
+save();
+health();
+setInterval(health, 10000);
+</script>
+</body>
+</html>

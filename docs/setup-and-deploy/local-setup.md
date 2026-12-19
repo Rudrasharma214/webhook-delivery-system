@@ -42,6 +42,18 @@ You want `"status":"UP"`. If you get a connection error, wait a little and try a
 The database schema is created automatically on startup by Flyway, and the Kafka topics are created automatically on
 first use.
 
+## Try the API in your browser
+
+[playground/index.html](../../playground/index.html) is one page for registering a tenant, adding webhooks, sending
+events and watching the delivery attempts. With the stack running, serve it from the project root:
+
+```bash
+python3 -m http.server 5050 --bind 127.0.0.1 --directory playground
+```
+
+Then open http://localhost:5050. It must be this address, because it is the one the API allows. The page keeps the
+API key in your browser's local storage, so use it for local testing only.
+
 ## 4. Settings
 
 Everything is configured with environment variables. The defaults are in `src/main/resources/application.properties`
