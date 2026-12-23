@@ -27,10 +27,10 @@ public class AdminKeyAuthFilter extends OncePerRequestFilter {
         this.adminKey = adminKey.getBytes(StandardCharsets.UTF_8);
     }
 
-    // Runs only for /admin paths.
+    // Uses the decoded path: the raw URI would let /%61dmin skip this check and still reach the controller.
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith("/admin");
+        return !request.getServletPath().startsWith("/admin");
     }
 
     @Override

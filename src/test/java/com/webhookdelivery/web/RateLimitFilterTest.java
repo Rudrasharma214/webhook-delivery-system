@@ -29,6 +29,7 @@ class RateLimitFilterTest {
 
     private MockHttpServletResponse run(MockHttpServletRequest request, int downstreamStatus) throws Exception {
         request.setRemoteAddr(IP);
+        request.setServletPath(request.getRequestURI());
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain() {
             @Override

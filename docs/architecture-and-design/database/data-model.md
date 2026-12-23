@@ -146,7 +146,7 @@ Indexes: `(tenant_id, idempotency_key)` is unique, and requests without a key ar
 | `topic` | TEXT | yes | Kafka topic to publish to (`webhook.events`) |
 | `message_key` | TEXT | yes | Kafka key: the `tenants.id` of the sender, so one tenant's events stay in order |
 | `payload` | JSONB | yes | The complete Kafka message |
-| `status` | TEXT | yes, default `NEW` | `NEW` or `PUBLISHED` |
+| `status` | TEXT | yes, default `NEW` | `NEW`, `PUBLISHED` or `FAILED` (too large to publish) |
 | `created_at` | TIMESTAMPTZ | yes | When the row was written |
 | `published_at` | TIMESTAMPTZ | no | When Kafka accepted it |
 

@@ -10,7 +10,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.webhookdelivery.db.entity.OutboxEvent;
+import com.webhookdelivery.db.enums.EventStatus;
 import com.webhookdelivery.db.enums.OutboxStatus;
+import com.webhookdelivery.db.repository.EventRepository;
 import com.webhookdelivery.db.repository.OutboxEventRepository;
 import com.webhookdelivery.kafka.producer.EventPublisher;
 import java.util.List;
@@ -22,7 +24,9 @@ class OutboxPollerServiceTest {
 
     private final OutboxEventRepository repository = mock(OutboxEventRepository.class);
     private final EventPublisher publisher = mock(EventPublisher.class);
-    private final OutboxPollerService poller = new OutboxPollerService(repository, publisher, 500);
+    private final EventRepository eventRepository = mock(EventRepository.class);
+    private final OutboxPollerService poller =
+            new OutboxPollerService(repository, publisher, eventRepository, 500, 100);
 
     private final OutboxEvent first = row();
     private final OutboxEvent second = row();
@@ -47,6 +51,20 @@ class OutboxPollerServiceTest {
         assertThrows(RuntimeException.class, poller::publishPending);
         assertEquals(OutboxStatus.NEW, first.getStatus());
         assertEquals(OutboxStatus.NEW, second.getStatus());
+    }
+
+    @Test
+    void tooLargeRowIsSetAsideAndDoesNotBlockTheOthers() {
+        OutboxEvent tooLarge = new OutboxEvent(UUID.randomUUID(), "webhook.events", "tenant", "x".repeat(101));
+        when(repository.findUnpublishedForUpdate(500)).thenReturn(List.of(tooLarge, first));
+        when(publisher.send(any(), any(), any())).thenAnswer(invocation -> CompletableFuture.completedFuture(null));
+
+        poller.publishPending();
+
+        assertEquals(OutboxStatus.FAILED, tooLarge.getStatus());
+        assertEquals(OutboxStatus.PUBLISHED, first.getStatus());
+        verify(publisher, times(1)).send(any(), any(), any());
+        verify(eventRepository).updateStatus(tooLarge.getEventId(), EventStatus.FAILED);
     }
 
     private void doReturnForEverySend(CompletableFuture<?> result) {

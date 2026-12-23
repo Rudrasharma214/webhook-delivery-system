@@ -49,7 +49,8 @@ The body is the event: `eventId`, `tenantId`, `eventType` and `payload`.
 | Rule | Detail |
 |---|---|
 | Success | Any 2xx answer. Redirects are not followed |
-| Timeouts | 2 seconds to connect, 5 seconds for the response |
+| Timeouts | 2 seconds to connect, 5 seconds for the whole call, including reading the response |
+| Response body | Only the first 2 KB is read |
 | Order of work | The webhooks of one event are called in parallel. The next event of the same partition waits for the slowest of them |
 | Partitions | `webhook.events` has 6, keyed by tenant, each read by its own consumer |
 | Private addresses | The host is resolved before every attempt. A private or local address counts as a failed attempt |
@@ -63,5 +64,6 @@ The body is the event: `eventId`, `tenantId`, `eventType` and `payload`.
 |---|---|
 | The receiver fails or times out | Retried, see [flow 5](05-retry-and-dlq.md) |
 | Publishing to Kafka fails | The batch stays `NEW` and is published again on a later poll |
+| The message is too large (over 500 KB) | The outbox row and the event become `FAILED`, and the rows behind it are published as usual |
 | No webhook wants this event type | Nothing is sent, no log row is written and the event stays `PENDING` |
 | The consumer itself throws (for example Redis is down) | Spring Kafka's default error handler tries the record a few times and then skips it. The event stays `PENDING` |

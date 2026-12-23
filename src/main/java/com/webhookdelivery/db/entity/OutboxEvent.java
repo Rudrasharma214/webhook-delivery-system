@@ -62,6 +62,11 @@ public class OutboxEvent {
         this.publishedAt = OffsetDateTime.now();
     }
 
+    /** Called when the message can never be published. */
+    public void markFailed() {
+        this.status = OutboxStatus.FAILED;
+    }
+
     public UUID getId() {
         return id;
     }

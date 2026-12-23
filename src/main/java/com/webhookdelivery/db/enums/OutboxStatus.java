@@ -5,5 +5,7 @@ public enum OutboxStatus {
     // Waiting for the poller.
     NEW,
     // Accepted by Kafka.
-    PUBLISHED
+    PUBLISHED,
+    // Too large for Kafka, set aside so it does not block the rows behind it.
+    FAILED
 }
