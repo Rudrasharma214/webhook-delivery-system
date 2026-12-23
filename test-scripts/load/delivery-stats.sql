@@ -11,4 +11,8 @@ SELECT count(*) AS accepted,
            AS p95_seconds
 FROM events e
 LEFT JOIN delivery_logs d ON d.event_id = e.id AND d.status = 'SUCCESS'
-WHERE e.tenant_id = (SELECT id FROM tenants WHERE code LIKE 'LOAD\_%' ORDER BY created_at DESC LIMIT 1);
+WHERE e.tenant_id IN (
+    SELECT id FROM tenants
+    WHERE code LIKE 'LOAD\_%'
+      AND split_part(code, '_', 2) = (SELECT split_part(code, '_', 2) FROM tenants
+                                      WHERE code LIKE 'LOAD\_%' ORDER BY created_at DESC LIMIT 1));
