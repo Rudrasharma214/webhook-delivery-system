@@ -54,7 +54,7 @@ Read it top to bottom, following the numbers. The failure path is dotted.
     │   tenants, webhooks, events,   │
     │     outbox, delivery logs      │
     └────────────────────────────────┘
-                     │  3.  read new rows (every second)
+                     │  3.  read new rows (every 100 ms)
                      ▼
     ╔════════════════════════════════╗
     ║         Outbox poller          ║
@@ -93,7 +93,7 @@ Read it top to bottom, following the numbers. The failure path is dotted.
 |---|---|
 | 1 | The tenant's backend sends an event. |
 | 2 | The REST API saves the event and an outbox row in one transaction, then answers **202** straight away. |
-| 3 to 4 | The outbox poller reads new rows every second and publishes them to Kafka. |
+| 3 to 4 | The outbox poller reads new rows every 100 ms and publishes them to Kafka. |
 | 5 | A delivery worker consumes the event and finds the tenant's webhooks for that event type. |
 | 6 | The worker sends one signed request to each webhook URL and logs the result. |
 | Failure | A failed attempt goes to a retry topic and comes back when it is due. After the last attempt it goes to `webhook.dlq`. |
@@ -127,7 +127,7 @@ sequenceDiagram
     A->>DB: save event + outbox row (one transaction)
     A-->>T: 202 Accepted (event id, status PENDING)
 
-    loop every second
+    loop every 100 ms
         P->>DB: lock new outbox rows
         P->>K: publish to webhook.events
         P->>DB: mark rows published
