@@ -1,0 +1,10 @@
+ outbox_status | count  
+---------------+--------
+ PUBLISHED     | 873435
+(1 row)
+
+ accepted | delivered | delivered_per_second | p50_seconds | p95_seconds 
+----------+-----------+----------------------+-------------+-------------
+    12001 |     12001 |                200.0 |        0.08 |        0.12
+(1 row)
+

@@ -194,6 +194,8 @@ docker-compose exec -T postgres psql -U webhook -d webhook_delivery < test-scrip
 docker stop sink
 ```
 
-Leave out `RECEIVER_URL` to test ingestion only. `RATES` and `STEP_SECONDS` change the steps. The test adds many rows to
-the database.
+Leave out `RECEIVER_URL` to test ingestion only. `RATES` and `STEP_SECONDS` change the steps. `TENANTS=10` spreads the
+events over 10 tenants with a webhook each (start the stack with `RATE_LIMIT_REGISTER_LIMIT` raised, as signup is limited). Run a short warm-up first (`RATES=100 STEP_SECONDS=15`): in the first seconds after a restart the app is slow, so a cold
+run shows a much higher p95. [load/latency-over-time.sql](../../test-scripts/load/latency-over-time.sql) shows the delivery
+time in 10-second slices. The test adds many rows to the database.
 
