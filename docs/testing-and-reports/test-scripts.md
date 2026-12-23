@@ -171,3 +171,29 @@ subscribes to, so it measures ingestion only and starts no deliveries.
 The report is one table with, for each API, the number of requests, the status codes, the requests per second and the
 p50, p95 and maximum latency. Status codes that are not 2xx are shown in red. On the default limits you will see `429`
 there, which shows the per-IP wall working.
+
+## 6. Load test: finding where it breaks
+
+[load/stress-test.js](../../test-scripts/load/stress-test.js) sends events at 50, 100, 200, 400, 800 and 1600 per
+second, 30 seconds each, and stops at the first step where 1% of requests fail or p95 passes one second. It uses
+[k6](https://k6.io) from Docker. [load/delivery-stats.sql](../../test-scripts/load/delivery-stats.sql) then shows the
+backlog and delivery speed, which the request results do not.
+
+Start the stack with the IP limit raised, and a receiver that answers 200 to everything:
+
+```bash
+RATE_LIMIT_IP_PER_SECOND=1000000 WEBHOOK_ALLOW_PRIVATE_URLS=true docker-compose up -d
+docker run -d --rm --name sink --network webhook-delivery-system_default hashicorp/http-echo -text=ok
+```
+
+Run the test, then check the backlog (repeat until nothing is `NEW`):
+
+```bash
+docker run --rm -i --network webhook-delivery-system_default -e RECEIVER_URL=http://sink:5678 grafana/k6 run - < test-scripts/load/stress-test.js
+docker-compose exec -T postgres psql -U webhook -d webhook_delivery < test-scripts/load/delivery-stats.sql
+docker stop sink
+```
+
+Leave out `RECEIVER_URL` to test ingestion only. `RATES` and `STEP_SECONDS` change the steps. The test adds many rows to
+the database.
+

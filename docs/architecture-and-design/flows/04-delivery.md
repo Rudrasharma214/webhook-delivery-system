@@ -15,8 +15,8 @@ sequenceDiagram
     participant R as Redis
     participant W as Webhook URL
 
-    loop every second
-        P->>DB: lock up to 100 NEW outbox rows
+    loop every 100 ms
+        P->>DB: lock up to 500 NEW outbox rows
         P->>K: publish to webhook.events (key = tenant id)
         P->>DB: mark the rows PUBLISHED
     end
