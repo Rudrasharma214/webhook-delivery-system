@@ -59,4 +59,6 @@ An accepted event therefore cannot be forgotten between the two systems.
 |---|---|
 | 400 | Invalid `eventType`, `payload`, key or JSON |
 | 401 | Missing or wrong tenant headers |
+| 411 | The body is sent in chunks, without a `Content-Length` |
+| 413 | The body is larger than 256 KB (`WEBHOOK_REQUEST_MAX_BYTES`) |
 | 415 | The body is not sent as JSON |

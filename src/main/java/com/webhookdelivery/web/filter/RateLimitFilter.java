@@ -35,7 +35,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // Health checks are never limited.
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return request.getRequestURI().startsWith("/actuator");
+        return request.getServletPath().startsWith("/actuator");
     }
 
     @Override
@@ -71,7 +71,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     // Picks which block and limit apply to the request.
     private static Scope scopeOf(HttpServletRequest request) {
-        String path = request.getRequestURI();
+        String path = request.getServletPath();
         if (path.startsWith("/admin")) {
             return Scope.ADMIN;
         }

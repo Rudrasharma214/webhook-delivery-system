@@ -548,6 +548,8 @@ req POST "/admin/tenants/${CODE[7]}/rotate-key" -H "X-Admin-Key: ${KEY[7]}"
 status_is "a tenant API key is not an admin key" 401
 req POST "/admin/tenants/${CODE[7]}/rotate-key" -H "X-Tenant-ID: ${CODE[7]}" -H "X-API-Key: ${KEY[7]}"
 status_is "tenant headers do not grant admin access" 401
+req POST "/%61dmin/tenants/${CODE[7]}/rotate-key" -H "X-Tenant-ID: ${CODE[7]}" -H "X-API-Key: ${KEY[7]}"
+status_is "an encoded /admin path (/%61dmin) does not skip the admin key" 401
 tcall 7 GET /tenants
 status_is "failed admin attempts did not rotate the key" 200
 acall GET "/admin/tenants/${CODE[7]}/rotate-key"
@@ -577,6 +579,9 @@ status_is "255-character event type is accepted (boundary)" 202
 BIG_TEXT=$(python3 -c "print('x'*50000)")
 jtcall 1 POST /events "{\"eventType\":\"api.noop\",\"payload\":{\"big\":\"$BIG_TEXT\"}}"
 status_is "a 50 KB payload is accepted" 202
+python3 -c 'print("{\"eventType\":\"api.noop\",\"payload\":{\"big\":\"" + "x" * 300000 + "\"}}")' > "$TMP/too-big.json"
+tcall 1 POST /events -H 'Content-Type: application/json' --data-binary "@$TMP/too-big.json"
+status_is "a 300 KB body is refused" 413
 
 # ---------------------------------------------------------------------------------- 11b. POST /events failures
 

@@ -67,6 +67,9 @@ The app reads everything from environment variables. Defaults are in `src/main/r
 | `WEBHOOK_RETRY_1M_DELAY_MS`, `WEBHOOK_RETRY_5M_DELAY_MS`, `WEBHOOK_RETRY_30M_DELAY_MS` | 60000, 300000, 1800000 | Delay before each retry |
 | `WEBHOOK_CONNECT_TIMEOUT_MS`, `WEBHOOK_READ_TIMEOUT_MS` | 2000, 5000 | Timeouts when calling a receiver |
 | `WEBHOOK_OUTBOX_POLL_INTERVAL_MS`, `WEBHOOK_OUTBOX_BATCH_SIZE` | 100, 500 | How often and how many outbox rows are published |
+| `WEBHOOK_REQUEST_MAX_BYTES` | 262144 | Largest accepted request body |
+| `WEBHOOK_OUTBOX_MAX_MESSAGE_BYTES` | 500000 | Larger messages are set aside. Keep it below half of Kafka's message limit |
+| `KAFKA_MAX_POLL_RECORDS` | 10 | Records a consumer takes at a time |
 | `WEBHOOK_CACHE_TTL_MS` | 300000 | How long the webhook cache lives |
 | `WEBHOOK_IDEMPOTENCY_TTL_MS` | 86400000 | How long Redis remembers an `Idempotency-Key` |
 | `WEBHOOK_CORS_ALLOWED_ORIGINS` | Swagger Editor and localhost | Browser origins allowed to call the API, comma separated |

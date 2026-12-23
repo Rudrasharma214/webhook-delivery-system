@@ -426,6 +426,12 @@ paths:
                   - "payloadObject: payload must be a JSON object"
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '413':
+          description: The request body is larger than 256 KB. This limit applies to every endpoint.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 

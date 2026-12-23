@@ -38,7 +38,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
     // No tenant key check for: signup (no key yet), health checks, and /admin (checked by its own filter).
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = request.getRequestURI();
+        String path = request.getServletPath();
         boolean isTenantRegistration = "POST".equals(request.getMethod()) && "/tenants".equals(path);
         return isTenantRegistration || path.startsWith("/actuator") || path.startsWith("/admin");
     }
